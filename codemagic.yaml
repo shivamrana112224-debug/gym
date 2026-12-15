@@ -23,8 +23,9 @@ workflows:
           flutter test --no-pub
       - name: Install CocoaPods dependencies
         script: |
+          flutter precache --ios
           cd ios
-          pod install
+          pod install --repo-update
       - name: Set up code signing settings on Xcode project
         script: xcode-project use-profiles
       - name: Build IPA for App Store / TestFlight
