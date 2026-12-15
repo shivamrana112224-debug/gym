@@ -1,0 +1,180 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'core/providers/app_providers.dart';
+import 'core/theme/app_colors.dart';
+import 'core/theme/app_motion.dart';
+import 'core/theme/app_theme.dart';
+import 'features/history/history_screen.dart';
+import 'features/nutrition/nutrition_screen.dart';
+import 'features/plan/plan_screen.dart';
+import 'features/progress/progress_screen.dart';
+import 'features/splash/splash_screen.dart';
+import 'features/today/today_screen.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarBrightness: Brightness.dark,
+      statusBarIconBrightness: Brightness.light,
+    ),
+  );
+  runApp(const ProviderScope(child: PplTrackerApp()));
+}
+
+class PplTrackerApp extends StatelessWidget {
+  const PplTrackerApp({super.key, this.skipSplash = false});
+
+  final bool skipSplash;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'PPL Tracker',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme,
+      home: skipSplash
+          ? const MainShell()
+          : const SplashScreen(nextScreen: MainShell()),
+    );
+  }
+}
+
+class MainShell extends ConsumerWidget {
+  const MainShell({super.key});
+
+  static const List<Widget> _tabs = [
+    TodayScreen(),
+    HistoryScreen(),
+    NutritionScreen(),
+    ProgressScreen(),
+    PlanScreen(),
+  ];
+
+  static const List<_NavItemData> _navItems = [
+    _NavItemData(
+      label: 'Today',
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+    ),
+    _NavItemData(
+      label: 'History',
+      icon: Icons.calendar_today_outlined,
+      activeIcon: Icons.calendar_today,
+    ),
+    _NavItemData(
+      label: 'Nutrition',
+      icon: Icons.restaurant_outlined,
+      activeIcon: Icons.restaurant,
+    ),
+    _NavItemData(
+      label: 'Progress',
+      icon: Icons.bar_chart_outlined,
+      activeIcon: Icons.bar_chart_rounded,
+    ),
+    _NavItemData(
+      label: 'Plan',
+      icon: Icons.layers_outlined,
+      activeIcon: Icons.layers,
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(bottomTabIndexProvider);
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: IndexedStack(index: index, children: _tabs),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.secondaryBackground,
+          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 62,
+            child: Row(
+              children: List.generate(_navItems.length, (i) {
+                final item = _navItems[i];
+                final active = i == index;
+                return Expanded(
+                  child: InkWell(
+                    onTap: () =>
+                        ref.read(bottomTabIndexProvider.notifier).state = i,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AnimatedContainer(
+                          duration: AppMotion.effective(
+                            context,
+                            AppMotion.smallTransition,
+                          ),
+                          curve: AppMotion.easeOut,
+                          height: 3,
+                          width: active ? 22 : 0,
+                          margin: const EdgeInsets.only(bottom: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryOrange,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        AnimatedScale(
+                          scale: active ? 1.08 : 1.0,
+                          duration: AppMotion.effective(
+                            context,
+                            AppMotion.smallTransition,
+                          ),
+                          curve: AppMotion.easeOut,
+                          child: Icon(
+                            active ? item.activeIcon : item.icon,
+                            size: 21,
+                            color: active
+                                ? AppColors.primaryOrange
+                                : AppColors.secondaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: active
+                                ? AppColors.primaryOrange
+                                : AppColors.secondaryText,
+                            fontSize: 11,
+                            fontWeight: active
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItemData {
+  const _NavItemData({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData activeIcon;
+}
