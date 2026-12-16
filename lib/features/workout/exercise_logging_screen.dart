@@ -42,6 +42,7 @@ class _ExerciseLoggingScreenState extends ConsumerState<ExerciseLoggingScreen> {
     final sessionAsync = ref.watch(sessionByIdProvider(widget.sessionId));
 
     return sessionAsync.when(
+      skipLoadingOnReload: true,
       loading: () =>
           const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(
@@ -60,63 +61,73 @@ class _ExerciseLoggingScreenState extends ConsumerState<ExerciseLoggingScreen> {
         final se = session.exercises[idx];
         final totalEx = session.exercises.length;
 
-        return Scaffold(
-          backgroundColor: AppColors.background,
-          appBar: AppBar(
-            title: Text(
-              '${session.template?.name ?? 'Workout'} • ${idx + 1} of $totalEx',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            centerTitle: true,
-          ),
-          body: SafeArea(
-            child: Column(
-              children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: (idx + 1) / totalEx),
-                  duration: AppMotion.effective(
-                    context,
-                    AppMotion.smallTransition,
-                  ),
-                  curve: AppMotion.easeOut,
-                  builder: (context, val, _) {
-                    return LinearProgressIndicator(
-                      value: val,
-                      minHeight: 2.5,
-                      backgroundColor: AppColors.secondaryBackground,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppColors.primaryOrange,
-                      ),
-                    );
-                  },
+        return PopScope(
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) {
+              ref.read(workoutDataVersionProvider.notifier).state++;
+            }
+          },
+          child: Scaffold(
+            backgroundColor: AppColors.background,
+            appBar: AppBar(
+              title: Text(
+                '${session.template?.name ?? 'Workout'} • ${idx + 1} of $totalEx',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
                 ),
-                Expanded(
-                  child: AnimatedSwitcher(
+              ),
+              centerTitle: true,
+            ),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: (idx + 1) / totalEx),
                     duration: AppMotion.effective(
                       context,
-                      AppMotion.screenTransition,
+                      AppMotion.smallTransition,
                     ),
-                    transitionBuilder: (child, anim) {
-                      return FadeTransition(
-                        opacity: anim,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0.04, 0),
-                            end: Offset.zero,
-                          ).animate(anim),
-                          child: child,
+                    curve: AppMotion.easeOut,
+                    builder: (context, val, _) {
+                      return LinearProgressIndicator(
+                        value: val,
+                        minHeight: 2.5,
+                        backgroundColor: AppColors.secondaryBackground,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.primaryOrange,
                         ),
                       );
                     },
-                    child: _ExerciseLogBody(
-                      key: ValueKey('se_${se.id}'),
-                      session: session,
-                      sessionExercise: se,
+                  ),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: AppMotion.effective(
+                        context,
+                        AppMotion.screenTransition,
+                      ),
+                      transitionBuilder: (child, anim) {
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0.04, 0),
+                              end: Offset.zero,
+                            ).animate(anim),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: _ExerciseLogBody(
+                        key: ValueKey('se_${se.id}'),
+                        session: session,
+                        sessionExercise: se,
+                      ),
                     ),
                   ),
-                ),
-                _buildBottomNav(context, session, idx, totalEx),
-              ],
+                  _buildBottomNav(context, session, idx, totalEx),
+                ],
+              ),
             ),
           ),
         );
@@ -528,7 +539,6 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                 onChanged: (updated) async {
                   _sets[i] = updated;
                   await ref.read(workoutRepositoryProvider).updateSet(updated);
-                  ref.read(workoutDataVersionProvider.notifier).state++;
                 },
                 onToggleDone: (done) async {
                   if (done && hapticsEnabled) {
@@ -636,9 +646,6 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                             _dropSets[i] = await ref
                                 .read(workoutRepositoryProvider)
                                 .saveDropSet(updated);
-                            ref
-                                .read(workoutDataVersionProvider.notifier)
-                                .state++;
                           },
                           onToggleDone: (done) async {
                             if (done && hapticsEnabled) {
@@ -828,6 +835,8 @@ class _AnimatedSetRow extends StatefulWidget {
 class _AnimatedSetRowState extends State<_AnimatedSetRow> {
   late TextEditingController _weightCtrl;
   late TextEditingController _repsCtrl;
+  final FocusNode _weightFocus = FocusNode();
+  final FocusNode _repsFocus = FocusNode();
 
   @override
   void initState() {
@@ -847,10 +856,14 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
         ? _fmtWeight(widget.set.weight!)
         : '';
     final newR = widget.set.reps != null ? widget.set.reps.toString() : '';
-    if (oldWidget.set.weight != widget.set.weight && _weightCtrl.text != newW) {
+    if (!_weightFocus.hasFocus &&
+        oldWidget.set.weight != widget.set.weight &&
+        _weightCtrl.text != newW) {
       _weightCtrl.text = newW;
     }
-    if (oldWidget.set.reps != widget.set.reps && _repsCtrl.text != newR) {
+    if (!_repsFocus.hasFocus &&
+        oldWidget.set.reps != widget.set.reps &&
+        _repsCtrl.text != newR) {
       _repsCtrl.text = newR;
     }
   }
@@ -859,6 +872,8 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
   void dispose() {
     _weightCtrl.dispose();
     _repsCtrl.dispose();
+    _weightFocus.dispose();
+    _repsFocus.dispose();
     super.dispose();
   }
 
@@ -922,9 +937,13 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
             flex: 3,
             child: TextField(
               controller: _weightCtrl,
+              focusNode: _weightFocus,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d*[.,]?\d*')),
+              ],
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: AppColors.primaryText,
@@ -955,7 +974,9 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
             flex: 2,
             child: TextField(
               controller: _repsCtrl,
+              focusNode: _repsFocus,
               keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               textAlign: TextAlign.center,
               style: const TextStyle(
                 color: AppColors.primaryText,
@@ -1116,6 +1137,9 @@ class _DropSetRowState extends State<_DropSetRow> {
           child: TextField(
             controller: _weightCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d*[.,]?\d*')),
+            ],
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.primaryText,
@@ -1141,6 +1165,7 @@ class _DropSetRowState extends State<_DropSetRow> {
           child: TextField(
             controller: _repsCtrl,
             keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.primaryText,
