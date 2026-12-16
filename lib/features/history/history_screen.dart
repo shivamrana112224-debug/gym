@@ -197,7 +197,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           colors: [Color(0xFF1F1F1F), AppColors.secondaryBackground],
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 0.85),
+        border: Border.all(
+          color: AppColors.primaryOrange.withValues(alpha: 0.42),
+          width: 0.9,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -404,31 +407,43 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       const SizedBox(height: 8),
       if (selectedSession == null)
         Container(
-          padding: const EdgeInsets.all(14),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
           decoration: BoxDecoration(
-            color: AppColors.cardBackground,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 0.8),
+            color: AppColors.secondaryBackground,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border, width: 0.85),
           ),
-          child: Row(
+          child: Column(
             children: [
               Icon(
                 _selectedDate.weekday == DateTime.sunday
                     ? Icons.bedtime_outlined
-                    : Icons.event_available_outlined,
-                size: 18,
-                color: AppColors.secondaryText,
+                    : Icons.fitness_center_rounded,
+                size: 30,
+                color: AppColors.primaryOrange,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  _selectedDate.weekday == DateTime.sunday
-                      ? 'Scheduled Rest / Light Walking'
-                      : 'No workout logged on this date.',
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 13,
-                  ),
+              const SizedBox(height: 10),
+              Text(
+                _selectedDate.weekday == DateTime.sunday
+                    ? 'Scheduled Rest / Light Walking'
+                    : 'No workout logged on this date.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.primaryText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _selectedDate.weekday == DateTime.sunday
+                    ? 'Prioritize recovery, sleep & light movement.'
+                    : 'This day is currently empty.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 12,
                 ),
               ),
             ],

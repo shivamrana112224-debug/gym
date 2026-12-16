@@ -368,6 +368,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           suffix: '',
           deltaText: _deltaText(stats.totalWorkouts, stats.prevWorkouts),
           isPositive: stats.totalWorkouts > stats.prevWorkouts,
+          accentColor: AppColors.primaryOrange,
           sparklineValues: consistencyVals,
         ),
         PremiumStatCard(
@@ -380,6 +381,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             stats.prevWorkingSets,
           ),
           isPositive: stats.completedWorkingSets > stats.prevWorkingSets,
+          accentColor: AppColors.water,
           sparklineValues: setVals,
         ),
         PremiumStatCard(
@@ -389,6 +391,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
           suffix: ' kg',
           deltaText: _deltaText(stats.totalVolume, stats.prevVolume),
           isPositive: stats.totalVolume > stats.prevVolume,
+          accentColor: AppColors.dropSet,
           sparklineValues: volVals,
         ),
         PremiumStatCard(
@@ -400,6 +403,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
               ? '+${stats.personalRecordsCount} in period'
               : 'No PRs yet',
           isPositive: stats.personalRecordsCount > 0,
+          accentColor: AppColors.success,
           sparklineValues: consistencyVals,
         ),
       ],

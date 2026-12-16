@@ -69,6 +69,7 @@ class PremiumStatCard extends StatelessWidget {
     required this.suffix,
     required this.deltaText,
     required this.isPositive,
+    this.accentColor = AppColors.primaryOrange,
     this.sparklineValues = const [],
   });
 
@@ -78,6 +79,7 @@ class PremiumStatCard extends StatelessWidget {
   final String suffix;
   final String deltaText;
   final bool isPositive;
+  final Color accentColor;
   final List<double> sparklineValues;
 
   @override
@@ -85,9 +87,19 @@ class PremiumStatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accentColor.withValues(alpha: 0.16),
+            const Color(0xFF141414),
+          ],
+        ),
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: AppColors.border, width: 0.85),
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.50),
+          width: 0.9,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -95,7 +107,7 @@ class PremiumStatCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 14, color: AppColors.primaryOrange),
+              Icon(icon, size: 15, color: accentColor),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -154,7 +166,7 @@ class PremiumStatCard extends StatelessWidget {
                   ],
                 ),
               ),
-              AnimatedSparkline(values: sparklineValues),
+              AnimatedSparkline(values: sparklineValues, color: accentColor),
             ],
           ),
         ],
@@ -177,22 +189,40 @@ class TrainingVolumeChart extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primaryOrange.withValues(alpha: 0.14),
+            const Color(0xFF141414),
+          ],
+        ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 0.85),
+        border: Border.all(
+          color: AppColors.primaryOrange.withValues(alpha: 0.48),
+          width: 0.9,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(
-                Icons.bar_chart_rounded,
-                size: 16,
-                color: AppColors.primaryOrange,
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryOrange.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  Icons.bar_chart_rounded,
+                  size: 16,
+                  color: AppColors.primaryOrange,
+                ),
               ),
-              SizedBox(width: 6),
-              Expanded(
+              const SizedBox(width: 8),
+              const Expanded(
                 child: Text(
                   'Training Volume (kg)',
                   overflow: TextOverflow.ellipsis,
@@ -364,20 +394,50 @@ class MuscleVolumeDonut extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.dropSet.withValues(alpha: 0.15),
+            const Color(0xFF141414),
+          ],
+        ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 0.85),
+        border: Border.all(
+          color: AppColors.dropSet.withValues(alpha: 0.48),
+          width: 0.9,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Muscle Group Volume',
-            style: TextStyle(
-              color: AppColors.primaryText,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: AppColors.dropSet.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: const Icon(
+                  Icons.fitness_center_rounded,
+                  size: 16,
+                  color: AppColors.dropSet,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Muscle Group Volume',
+                  style: TextStyle(
+                    color: AppColors.primaryText,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           if (totalSets == 0)

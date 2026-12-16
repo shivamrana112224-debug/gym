@@ -55,6 +55,33 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
     super.dispose();
   }
 
+  Widget _planIconBox({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.inputBackground,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: AppColors.primaryOrange.withValues(alpha: 0.45),
+              width: 0.9,
+            ),
+          ),
+          child: Icon(icon, size: 19, color: AppColors.primaryOrange),
+        ),
+      ),
+    );
+  }
+
   static String _anatomyForWeekday(int weekday) {
     switch (weekday) {
       case DateTime.monday:
@@ -129,33 +156,28 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                       ],
                     ),
                   ),
-                  IconButton(
+                  _planIconBox(
                     tooltip: 'Manage & Customize Plans',
-                    onPressed: () {
+                    icon: Icons.tune_rounded,
+                    onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => const ManagePlansScreen(),
                         ),
                       );
                     },
-                    icon: const Icon(
-                      Icons.tune_rounded,
-                      color: AppColors.primaryOrange,
-                    ),
                   ),
-                  IconButton(
+                  const SizedBox(width: 8),
+                  _planIconBox(
                     tooltip: 'Exercise Library',
-                    onPressed: () {
+                    icon: Icons.menu_book_outlined,
+                    onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => const ExerciseLibraryScreen(),
                         ),
                       );
                     },
-                    icon: const Icon(
-                      Icons.menu_book_outlined,
-                      color: AppColors.primaryOrange,
-                    ),
                   ),
                 ],
               ),
@@ -368,9 +390,16 @@ class _WorkoutDayCard extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.cardBackground,
+          gradient: LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [catColor.withValues(alpha: 0.14), const Color(0xFF171717)],
+          ),
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: AppColors.border, width: 0.8),
+          border: Border.all(
+            color: catColor.withValues(alpha: 0.42),
+            width: 0.9,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -416,19 +445,68 @@ class _WorkoutDayCard extends ConsumerWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     template.isRestDay
-                                        ? 'Active Recovery · Light Walk · Mobility'
-                                        : '${template.subtitle} · ${items.length} exercises · $totalSets sets',
+                                        ? 'Active Recovery · Light Walk'
+                                        : template.subtitle,
                                     style: TextStyle(
                                       color: template.isRestDay
                                           ? AppColors.secondaryText
                                           : catColor,
                                       fontSize: 12,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            if (!template.isRestDay)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.fitness_center,
+                                          size: 12,
+                                          color: catColor,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${items.length} Exercises',
+                                          style: const TextStyle(
+                                            color: AppColors.primaryText,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.layers_outlined,
+                                          size: 12,
+                                          color: catColor,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '$totalSets Sets',
+                                          style: const TextStyle(
+                                            color: AppColors.primaryText,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
                             const SizedBox(width: 6),
                             AnimatedRotation(
                               turns: isExpanded ? 0.5 : 0.0,
