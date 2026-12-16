@@ -673,44 +673,236 @@ class NutritionScreen extends ConsumerWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      ...summary.mealCategories.map((cat) {
-                        final catLogs = summary.logs
-                            .where((l) => l.mealCategoryName == cat.name)
-                            .toList();
-                        return _MealCategoryCard(
-                          category: cat,
-                          logs: catLogs,
-                          onAddFood: () => showModalBottomSheet<void>(
-                            context: context,
-                            backgroundColor: AppColors.secondaryBackground,
-                            isScrollControlled: true,
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: BorderRadius.vertical(
-                                top: Radius.circular(24),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.restaurant_rounded,
+                            color: AppColors.primaryOrange,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 7),
+                          const Expanded(
+                            child: Text(
+                              "Today's Meals",
+                              style: TextStyle(
+                                color: AppColors.primaryText,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
-                            builder: (_) => _QuickAddFoodSheet(
-                              logDate: dateStr,
-                              mealCategory: cat,
+                          ),
+                          InkWell(
+                            onTap: () {
+                              if (summary.mealCategories.isNotEmpty) {
+                                _openQuickAddSheet(
+                                  context,
+                                  dateStr,
+                                  summary.mealCategories.first,
+                                );
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryOrange,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.add,
+                                    color: Colors.white,
+                                    size: 15,
+                                  ),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'Add Food',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          onDeleteLog: (id) async {
-                            await ref
-                                .read(nutritionRepositoryProvider)
-                                .deleteFoodLog(id);
-                            ref
-                                .read(nutritionDataVersionProvider.notifier)
-                                .state++;
-                          },
-                        );
-                      }),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: summary.mealCategories.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 0.92,
+                            ),
+                        itemBuilder: (context, idx) {
+                          final cat = summary.mealCategories[idx];
+                          final catLogs = summary.logs
+                              .where((l) => l.mealCategoryName == cat.name)
+                              .toList();
+                          return _MealGridTile(
+                            category: cat,
+                            logs: catLogs,
+                            onAddTap: () =>
+                                _openQuickAddSheet(context, dateStr, cat),
+                            onCardTap: () {
+                              if (catLogs.isEmpty) {
+                                _openQuickAddSheet(context, dateStr, cat);
+                              } else {
+                                _showMealItemsSheet(
+                                  context,
+                                  ref,
+                                  dateStr,
+                                  cat,
+                                  catLogs,
+                                );
+                              }
+                            },
+                          );
+                        },
+                      ),
                     ],
                   );
                 },
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _openQuickAddSheet(
+    BuildContext context,
+    String dateStr,
+    MealCategory cat,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.secondaryBackground,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _QuickAddFoodSheet(logDate: dateStr, mealCategory: cat),
+    );
+  }
+
+  Future<void> _showMealItemsSheet(
+    BuildContext context,
+    WidgetRef ref,
+    String dateStr,
+    MealCategory cat,
+    List<FoodLog> logs,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.secondaryBackground,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      cat.name,
+                      style: const TextStyle(
+                        color: AppColors.primaryText,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(
+                      Icons.close,
+                      color: AppColors.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(color: AppColors.border),
+              ...logs.map(
+                (l) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '${l.foodName} (${l.quantity} ${l.unit})',
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${l.calories.round()} kcal · P ${l.protein.toStringAsFixed(1)}g · C ${l.carbs.toStringAsFixed(1)}g · F ${l.fats.toStringAsFixed(1)}g',
+                    style: const TextStyle(
+                      color: AppColors.secondaryText,
+                      fontSize: 11,
+                    ),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: AppColors.push,
+                      size: 18,
+                    ),
+                    onPressed: () async {
+                      await ref
+                          .read(nutritionRepositoryProvider)
+                          .deleteFoodLog(l.id!);
+                      ref.read(nutritionDataVersionProvider.notifier).state++;
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _openQuickAddSheet(context, dateStr, cat);
+                  },
+                  icon: const Icon(Icons.add),
+                  label: Text('Add to ${cat.name}'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1599,113 +1791,133 @@ class _QuickAddFoodSheetState extends ConsumerState<_QuickAddFoodSheet> {
   }
 }
 
-class _MealCategoryCard extends StatelessWidget {
-  const _MealCategoryCard({
+class _MealGridTile extends StatelessWidget {
+  const _MealGridTile({
     required this.category,
     required this.logs,
-    required this.onAddFood,
-    required this.onDeleteLog,
+    required this.onAddTap,
+    required this.onCardTap,
   });
 
   final MealCategory category;
   final List<FoodLog> logs;
-  final VoidCallback onAddFood;
-  final ValueChanged<int> onDeleteLog;
+  final VoidCallback onAddTap;
+  final VoidCallback onCardTap;
+
+  (IconData, Color, String) _visualForMeal(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('breakfast')) {
+      return (
+        Icons.free_breakfast_rounded,
+        AppColors.primaryOrange,
+        'Breakfast',
+      );
+    }
+    if (lower.contains('mid-morning')) {
+      return (Icons.bakery_dining_rounded, AppColors.carbs, 'Mid-Morning');
+    }
+    if (lower.contains('lunch')) {
+      return (Icons.lunch_dining_rounded, AppColors.success, 'Lunch');
+    }
+    if (lower.contains('evening')) {
+      return (Icons.cookie_outlined, AppColors.primaryOrange, 'Evening Snack');
+    }
+    if (lower.contains('pre-workout')) {
+      return (Icons.bolt_rounded, AppColors.carbs, 'Pre-Workout');
+    }
+    if (lower.contains('post-workout')) {
+      return (Icons.local_drink_rounded, AppColors.dropSet, 'Post-Workout');
+    }
+    if (lower.contains('dinner')) {
+      return (Icons.dinner_dining_rounded, AppColors.water, 'Dinner');
+    }
+    return (Icons.restaurant_rounded, AppColors.primaryOrange, name);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final vis = _visualForMeal(category.name);
     final totalCal = logs.fold<double>(0, (s, l) => s + l.calories);
+    final hasLogs = logs.isNotEmpty;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      category.name,
-                      style: const TextStyle(
-                        color: AppColors.primaryText,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      logs.isEmpty
-                          ? 'No foods logged'
-                          : '${totalCal.round()} kcal · ${logs.length} items',
-                      style: const TextStyle(
-                        color: AppColors.secondaryText,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                onPressed: onAddFood,
-                icon: const Icon(
-                  Icons.add_circle_outline,
-                  color: AppColors.primaryOrange,
-                ),
-              ),
+    return InkWell(
+      onTap: onCardTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              (hasLogs ? AppColors.success : AppColors.primaryOrange)
+                  .withValues(alpha: 0.14),
+              const Color(0xFF141414),
             ],
           ),
-          if (logs.isNotEmpty) ...[
-            const Divider(color: AppColors.border),
-            ...logs.map(
-              (l) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${l.foodName} (${l.quantity} ${l.unit})',
-                            style: const TextStyle(
-                              color: AppColors.primaryText,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '${l.calories.round()} kcal · P ${l.protein.toStringAsFixed(1)}g · C ${l.carbs.toStringAsFixed(1)}g · F ${l.fats.toStringAsFixed(1)}g',
-                            style: const TextStyle(
-                              color: AppColors.secondaryText,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        size: 18,
-                        color: AppColors.secondaryText,
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => onDeleteLog(l.id!),
-                    ),
-                  ],
-                ),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: (hasLogs ? AppColors.success : AppColors.primaryOrange)
+                .withValues(alpha: 0.35),
+            width: 0.9,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: vis.$2.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(vis.$1, color: vis.$2, size: 19),
+            ),
+            Text(
+              vis.$3,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.primaryText,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
+            if (hasLogs)
+              Text(
+                '${totalCal.round()} kcal',
+                style: const TextStyle(
+                  color: AppColors.success,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              )
+            else
+              InkWell(
+                onTap: onAddTap,
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: 46,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryOrange.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.primaryOrange.withValues(alpha: 0.45),
+                      width: 0.75,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.add,
+                    color: AppColors.primaryText,
+                    size: 14,
+                  ),
+                ),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }
