@@ -304,6 +304,44 @@ class NutritionRepository {
     await db.delete('food_logs', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Replaces the manual daily macro summary entry for [date] and computes
+  /// calories from macros (4 kcal/g protein, 4 kcal/g carbs, 9 kcal/g fats).
+  Future<void> saveManualDailyMacros({
+    required String date,
+    required double protein,
+    required double carbs,
+    required double fats,
+  }) async {
+    final db = await _db;
+    final now = DateTime.now().toIso8601String();
+    final calories = (protein * 4) + (carbs * 4) + (fats * 9);
+    await db.transaction((txn) async {
+      await txn.delete(
+        'food_logs',
+        where: 'log_date = ? AND meal_category_name = ?',
+        whereArgs: [date, 'Daily Intake'],
+      );
+      if (protein > 0 || carbs > 0 || fats > 0) {
+        await txn.insert('food_logs', {
+          'log_date': date,
+          'meal_category_name': 'Daily Intake',
+          'food_name': 'Manual Macro Entry',
+          'brand': '',
+          'quantity': 1,
+          'unit': 'serving',
+          'calories': calories,
+          'protein': protein,
+          'carbs': carbs,
+          'fats': fats,
+          'fiber': 0,
+          'notes': 'Manual daily macro total',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+    });
+  }
+
   Future<int> copyYesterdayDiet(String targetDate) async {
     final targetDt = DateTime.parse(targetDate);
     final yesterdayStr = DateFormat(
