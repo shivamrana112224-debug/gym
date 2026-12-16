@@ -59,7 +59,7 @@ void main() {
 
     await tester.tap(find.text('Nutrition'));
     await pumpRealAsync(tester);
-    expect(find.text('Water Intake'), findsOneWidget);
+    expect(find.text('Water'), findsOneWidget);
 
     await tester.tap(find.text('Progress'));
     await pumpRealAsync(tester);

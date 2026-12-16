@@ -22,39 +22,366 @@ class NutritionScreen extends ConsumerWidget {
     ).format(next);
   }
 
-  Future<void> _addCustomWater(
+  Future<void> _showWaterSheet(
     BuildContext context,
     WidgetRef ref,
-    String date,
+    String dateStr,
+    DailyNutritionSummary summary,
   ) async {
-    final ctrl = TextEditingController(text: '300');
-    final ok = await showDialog<bool>(
+    final customCtrl = TextEditingController(text: '300');
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cardBackground,
-        title: const Text('Add Water (ml)'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Amount (ml)'),
+      backgroundColor: AppColors.secondaryBackground,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            MediaQuery.of(ctx).viewInsets.bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.water_drop_rounded,
+                    color: AppColors.water,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Water Intake',
+                      style: TextStyle(
+                        color: AppColors.primaryText,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(
+                      Icons.close,
+                      color: AppColors.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                '${summary.totalWaterMl} / ${summary.goal.waterMlTarget} ml today',
+                style: const TextStyle(
+                  color: AppColors.water,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final ml in [100, 250, 500])
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.water,
+                            side: BorderSide(
+                              color: AppColors.water.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          onPressed: () async {
+                            await ref
+                                .read(nutritionRepositoryProvider)
+                                .addWater(dateStr, ml);
+                            ref
+                                .read(nutritionDataVersionProvider.notifier)
+                                .state++;
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          child: Text('+$ml ml'),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: customCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Custom (ml)',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        final ml = int.tryParse(customCtrl.text.trim()) ?? 0;
+                        if (ml <= 0) return;
+                        await ref
+                            .read(nutritionRepositoryProvider)
+                            .addWater(dateStr, ml);
+                        ref.read(nutritionDataVersionProvider.notifier).state++;
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                      child: const Text('Add'),
+                    ),
+                  ),
+                ],
+              ),
+              if (summary.waterLogs.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: summary.waterLogs.take(6).map((w) {
+                    return InputChip(
+                      label: Text('${w.amountMl} ml'),
+                      onDeleted: () async {
+                        await ref
+                            .read(nutritionRepositoryProvider)
+                            .deleteWaterLog(w.id!);
+                        ref.read(nutritionDataVersionProvider.notifier).state++;
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Add'),
-          ),
-        ],
       ),
     );
-    if (ok != true) return;
-    final ml = int.tryParse(ctrl.text.trim()) ?? 0;
-    if (ml <= 0) return;
-    await ref.read(nutritionRepositoryProvider).addWater(date, ml);
-    ref.read(nutritionDataVersionProvider.notifier).state++;
+  }
+
+  Future<void> _showSupplementSheet(
+    BuildContext context,
+    WidgetRef ref,
+    String dateStr,
+    List<Supplement> supplements,
+    List<SupplementLog> logs,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.secondaryBackground,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.medication_rounded,
+                    color: AppColors.dropSet,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Add Supplement',
+                          style: TextStyle(
+                            color: AppColors.primaryText,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'Choose a supplement to add',
+                          style: TextStyle(
+                            color: AppColors.secondaryText,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(
+                      Icons.close,
+                      color: AppColors.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: 2,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 2.35,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                children: supplements.take(4).map((s) {
+                  final logged = logs.any((l) => l.supplementName == s.name);
+                  return InkWell(
+                    onTap: () async {
+                      await ref
+                          .read(nutritionRepositoryProvider)
+                          .logSupplement(
+                            supplementId: s.id,
+                            name: s.name,
+                            quantity: s.defaultQty,
+                            unit: s.defaultUnit,
+                            date: dateStr,
+                          );
+                      ref.read(nutritionDataVersionProvider.notifier).state++;
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.cardBackground,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: logged ? AppColors.success : AppColors.border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: AppColors.dropSet.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Icon(
+                              logged
+                                  ? Icons.check_circle
+                                  : Icons.medication_outlined,
+                              color: logged
+                                  ? AppColors.success
+                                  : AppColors.dropSet,
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  s.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.primaryText,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${s.defaultQty.toStringAsFixed(0)} ${s.defaultUnit}',
+                                  style: const TextStyle(
+                                    color: AppColors.secondaryText,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right,
+                            size: 16,
+                            color: AppColors.secondaryText,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              if (logs.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: logs.map((l) {
+                    return InputChip(
+                      label: Text(
+                        '${l.supplementName} (${l.quantity} ${l.unit})',
+                      ),
+                      onDeleted: () async {
+                        await ref
+                            .read(nutritionRepositoryProvider)
+                            .deleteSupplementLog(l.id!);
+                        ref.read(nutritionDataVersionProvider.notifier).state++;
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _addCustomSupplement(context, ref, dateStr);
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add Custom Supplement'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _addCustomSupplement(
@@ -146,11 +473,30 @@ class NutritionScreen extends ConsumerWidget {
           children: [
             // Fixed Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
               child: Column(
                 children: [
                   Row(
                     children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              AppColors.primaryOrange,
+                              AppColors.primaryOrange.withValues(alpha: 0.72),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: const Icon(
+                          Icons.restaurant_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,7 +506,8 @@ class NutritionScreen extends ConsumerWidget {
                               style: Theme.of(context).textTheme.headlineMedium,
                             ),
                             const Text(
-                              'Offline calories, macros, water & supplements',
+                              'Track food, calories, water & supplements',
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: AppColors.secondaryText,
                                 fontSize: 12,
@@ -169,13 +516,10 @@ class NutritionScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      IconButton(
+                      _headerIconBox(
                         tooltip: 'Diet Plans & Saved Meals',
-                        icon: const Icon(
-                          Icons.restaurant_menu,
-                          color: AppColors.primaryOrange,
-                        ),
-                        onPressed: () => Navigator.push(
+                        icon: Icons.bookmark_border_rounded,
+                        onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) =>
@@ -183,14 +527,12 @@ class NutritionScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       if (summaryAsync.valueOrNull != null)
-                        IconButton(
+                        _headerIconBox(
                           tooltip: 'Nutrition Goals',
-                          icon: const Icon(
-                            Icons.flag_outlined,
-                            color: AppColors.primaryOrange,
-                          ),
-                          onPressed: () => Navigator.push(
+                          icon: Icons.settings_outlined,
+                          onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (_) => NutritionGoalsScreen(
@@ -201,16 +543,16 @@ class NutritionScreen extends ConsumerWidget {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.cardBackground,
+                      color: AppColors.secondaryBackground,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: AppColors.border, width: 0.85),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -238,13 +580,24 @@ class NutritionScreen extends ConsumerWidget {
                               ).format(picked);
                             }
                           },
-                          child: Text(
-                            dateLabel,
-                            style: const TextStyle(
-                              color: AppColors.primaryText,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.calendar_today_outlined,
+                                size: 15,
+                                color: AppColors.secondaryText,
+                              ),
+                              const SizedBox(width: 7),
+                              Text(
+                                dateLabel,
+                                style: const TextStyle(
+                                  color: AppColors.primaryText,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         IconButton(
@@ -268,7 +621,7 @@ class NutritionScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                     children: [
                       _CalorieAndMacroCard(summary: summary),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       _QuickActionsRow(
                         dateStr: dateStr,
                         onCopyYesterday: () async {
@@ -291,56 +644,34 @@ class NutritionScreen extends ConsumerWidget {
                           }
                         },
                       ),
-                      const SizedBox(height: 12),
-                      _WaterTrackerCard(
-                        summary: summary,
-                        onAddWater: (ml) async {
-                          await ref
-                              .read(nutritionRepositoryProvider)
-                              .addWater(dateStr, ml);
-                          ref
-                              .read(nutritionDataVersionProvider.notifier)
-                              .state++;
-                        },
-                        onCustomWater: () =>
-                            _addCustomWater(context, ref, dateStr),
-                        onDeleteWater: (id) async {
-                          await ref
-                              .read(nutritionRepositoryProvider)
-                              .deleteWaterLog(id);
-                          ref
-                              .read(nutritionDataVersionProvider.notifier)
-                              .state++;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      _SupplementsCard(
-                        supplements: supplements,
-                        logs: summary.supplementLogs,
-                        onQuickLog: (s) async {
-                          await ref
-                              .read(nutritionRepositoryProvider)
-                              .logSupplement(
-                                supplementId: s.id,
-                                name: s.name,
-                                quantity: s.defaultQty,
-                                unit: s.defaultUnit,
-                                date: dateStr,
-                              );
-                          ref
-                              .read(nutritionDataVersionProvider.notifier)
-                              .state++;
-                        },
-                        onCustom: () =>
-                            _addCustomSupplement(context, ref, dateStr),
-                        onDeleteLog: (id) async {
-                          await ref
-                              .read(nutritionRepositoryProvider)
-                              .deleteSupplementLog(id);
-                          ref
-                              .read(nutritionDataVersionProvider.notifier)
-                              .state++;
-                        },
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _WaterCompactCard(
+                              summary: summary,
+                              onTap: () => _showWaterSheet(
+                                context,
+                                ref,
+                                dateStr,
+                                summary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _SupplementsCompactCard(
+                              logs: summary.supplementLogs,
+                              onTap: () => _showSupplementSheet(
+                                context,
+                                ref,
+                                dateStr,
+                                supplements,
+                                summary.supplementLogs,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       ...summary.mealCategories.map((cat) {
@@ -350,14 +681,18 @@ class NutritionScreen extends ConsumerWidget {
                         return _MealCategoryCard(
                           category: cat,
                           logs: catLogs,
-                          onAddFood: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => FoodLibraryScreen(
-                                logDate: dateStr,
-                                mealCategoryName: cat.name,
-                                mealCategoryId: cat.id,
+                          onAddFood: () => showModalBottomSheet<void>(
+                            context: context,
+                            backgroundColor: AppColors.secondaryBackground,
+                            isScrollControlled: true,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: BorderRadius.vertical(
+                                top: Radius.circular(24),
                               ),
+                            ),
+                            builder: (_) => _QuickAddFoodSheet(
+                              logDate: dateStr,
+                              mealCategory: cat,
                             ),
                           ),
                           onDeleteLog: (id) async {
@@ -380,6 +715,33 @@ class NutritionScreen extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _headerIconBox({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.inputBackground,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color: AppColors.primaryOrange.withValues(alpha: 0.45),
+              width: 0.9,
+            ),
+          ),
+          child: Icon(icon, size: 19, color: AppColors.primaryOrange),
+        ),
+      ),
+    );
+  }
 }
 
 class _CalorieAndMacroCard extends StatelessWidget {
@@ -391,148 +753,179 @@ class _CalorieAndMacroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final target = summary.goal.caloriesTarget.clamp(1, 10000);
     final consumed = summary.totalCalories;
-    final remaining = (target - consumed).round();
     final progress = (consumed / target).clamp(0.0, 1.0);
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF231407), Color(0xFF141414)],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.primaryOrange.withValues(alpha: 0.38),
+          width: 1,
+        ),
       ),
-      child: Column(
+      child: Row(
         children: [
-          Row(
-            children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: progress),
-                duration: const Duration(milliseconds: 500),
-                builder: (_, val, __) => SizedBox(
-                  width: 96,
-                  height: 96,
-                  child: CustomPaint(
-                    painter: _CalorieRingPainter(
-                      progress: val,
-                      color: consumed > target
-                          ? AppColors.push
-                          : AppColors.primaryOrange,
-                    ),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${consumed.round()}',
-                            style: const TextStyle(
-                              color: AppColors.primaryText,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const Text(
-                            'kcal',
-                            style: TextStyle(
-                              color: AppColors.secondaryText,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: progress),
+            duration: const Duration(milliseconds: 500),
+            builder: (_, val, __) => SizedBox(
+              width: 102,
+              height: 102,
+              child: CustomPaint(
+                painter: _CalorieRingPainter(
+                  progress: val,
+                  color: consumed > target
+                      ? AppColors.push
+                      : AppColors.primaryOrange,
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.local_fire_department_rounded,
+                        color: AppColors.primaryOrange,
+                        size: 16,
                       ),
-                    ),
+                      Text(
+                        '${consumed.round()}',
+                        style: const TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                      Text(
+                        '/ ${NumberFormat('#,###').format(target.round())}\nkcal',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.secondaryText,
+                          fontSize: 9.5,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      remaining >= 0
-                          ? '$remaining kcal remaining'
-                          : '${remaining.abs()} kcal over target',
-                      style: TextStyle(
-                        color: remaining >= 0
-                            ? AppColors.primaryText
-                            : AppColors.push,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      'Target: ${target.round()} kcal · Fiber: ${summary.totalFiber.toStringAsFixed(1)}/${summary.goal.fiberTarget.round()} g',
-                      style: const TextStyle(
-                        color: AppColors.secondaryText,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _macroBar(
-                      'Protein',
-                      summary.totalProtein,
-                      summary.goal.proteinTarget,
-                      AppColors.protein,
-                    ),
-                    const SizedBox(height: 6),
-                    _macroBar(
-                      'Carbs',
-                      summary.totalCarbs,
-                      summary.goal.carbsTarget,
-                      AppColors.carbs,
-                    ),
-                    const SizedBox(height: 6),
-                    _macroBar(
-                      'Fats',
-                      summary.totalFats,
-                      summary.goal.fatsTarget,
-                      AppColors.fats,
-                    ),
-                  ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _macroTile(
+                    icon: Icons.fitness_center_rounded,
+                    label: 'Protein',
+                    val: summary.totalProtein,
+                    target: summary.goal.proteinTarget,
+                    color: AppColors.protein,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _macroTile(
+                    icon: Icons.grain_rounded,
+                    label: 'Carbs',
+                    val: summary.totalCarbs,
+                    target: summary.goal.carbsTarget,
+                    color: AppColors.carbs,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _macroTile(
+                    icon: Icons.water_drop_outlined,
+                    label: 'Fats',
+                    val: summary.totalFats,
+                    target: summary.goal.fatsTarget,
+                    color: AppColors.fats,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _macroBar(String label, double val, double target, Color color) {
+  Widget _macroTile({
+    required IconData icon,
+    required String label,
+    required double val,
+    required double target,
+    required Color color,
+  }) {
     final pct = target > 0 ? (val / target).clamp(0.0, 1.0) : 0.0;
-    return Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.secondaryText,
-                fontSize: 11,
-              ),
-            ),
-            Text(
-              '${val.toStringAsFixed(0)} / ${target.round()} g',
-              style: TextStyle(
-                color: color,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0.16), const Color(0xFF141414)],
         ),
-        const SizedBox(height: 3),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: pct,
-            minHeight: 5,
-            backgroundColor: AppColors.secondaryBackground,
-            valueColor: AlwaysStoppedAnimation(color),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.85),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 17),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.primaryText,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RichText(
+              text: TextSpan(
+                children: [
+                  TextSpan(
+                    text: val.toStringAsFixed(0),
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' / ${target.round()} g',
+                    style: const TextStyle(
+                      color: AppColors.secondaryText,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: pct,
+              minHeight: 3.5,
+              backgroundColor: AppColors.secondaryBackground,
+              valueColor: AlwaysStoppedAnimation(color),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -548,7 +941,7 @@ class _CalorieRingPainter extends CustomPainter {
     final radius = min(size.width, size.height) / 2 - 6;
     const stroke = 8.0;
     final bgPaint = Paint()
-      ..color = AppColors.secondaryBackground
+      ..color = const Color(0xFF2B2B2B)
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
     canvas.drawCircle(center, radius, bgPaint);
@@ -586,43 +979,84 @@ class _QuickActionsRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: OutlinedButton.icon(
-            onPressed: onCopyYesterday,
-            icon: const Icon(Icons.history, size: 16),
-            label: const Text('Copy Yesterday', style: TextStyle(fontSize: 12)),
+          child: _pillBtn(
+            icon: Icons.history,
+            label: 'Copy Yesterday',
+            onTap: onCopyYesterday,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => Navigator.push(
+          child: _pillBtn(
+            icon: Icons.bookmark_border_rounded,
+            label: 'Saved Meals',
+            onTap: () => Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (_) =>
                     DietPlansAndMealsScreen(logDate: dateStr, initialTab: 1),
               ),
             ),
-            icon: const Icon(Icons.bookmark_border, size: 16),
-            label: const Text('Saved Meals', style: TextStyle(fontSize: 12)),
           ),
         ),
       ],
     );
   }
+
+  Widget _pillBtn({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
+        height: 42,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppColors.primaryOrange.withValues(alpha: 0.14),
+              const Color(0xFF141414),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: AppColors.primaryOrange.withValues(alpha: 0.50),
+            width: 0.9,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 16, color: AppColors.primaryOrange),
+                const SizedBox(width: 7),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: AppColors.primaryOrange,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _WaterTrackerCard extends StatelessWidget {
-  const _WaterTrackerCard({
-    required this.summary,
-    required this.onAddWater,
-    required this.onCustomWater,
-    required this.onDeleteWater,
-  });
+class _WaterCompactCard extends StatelessWidget {
+  const _WaterCompactCard({required this.summary, required this.onTap});
 
   final DailyNutritionSummary summary;
-  final ValueChanged<int> onAddWater;
-  final VoidCallback onCustomWater;
-  final ValueChanged<int> onDeleteWater;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -630,181 +1064,537 @@ class _WaterTrackerCard extends StatelessWidget {
     final current = summary.totalWaterMl;
     final pct = target > 0 ? (current / target).clamp(0.0, 1.0) : 0.0;
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.water_drop_outlined,
-                color: AppColors.water,
-                size: 18,
-              ),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Water Intake',
-                  style: TextStyle(
-                    color: AppColors.primaryText,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(
-                '$current / $target ml',
-                style: const TextStyle(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.water.withValues(alpha: 0.18),
+              const Color(0xFF141414),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: AppColors.water.withValues(alpha: 0.45),
+            width: 0.9,
+          ),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.water_drop_rounded,
                   color: AppColors.water,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  size: 22,
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: pct,
-              minHeight: 6,
-              backgroundColor: AppColors.secondaryBackground,
-              valueColor: const AlwaysStoppedAnimation(AppColors.water),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final ml in [100, 250, 500])
-                ActionChip(
-                  label: Text('+$ml ml'),
-                  onPressed: () => onAddWater(ml),
-                ),
-              ActionChip(
-                label: const Text('+ Custom'),
-                onPressed: onCustomWater,
-              ),
-            ],
-          ),
-          if (summary.waterLogs.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              children: summary.waterLogs.take(4).map((w) {
-                return InputChip(
-                  label: Text(
-                    '${w.amountMl}ml',
-                    style: const TextStyle(fontSize: 11),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Water',
+                        style: TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '${NumberFormat('#,###').format(current)} / ${NumberFormat('#,###').format(target)} ml',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.water,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
-                  onDeleted: () => onDeleteWater(w.id!),
-                  visualDensity: VisualDensity.compact,
-                );
-              }).toList(),
+                ),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: AppColors.water.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.water.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.add,
+                    color: AppColors.primaryText,
+                    size: 16,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: pct,
+                minHeight: 3.5,
+                backgroundColor: AppColors.secondaryBackground,
+                valueColor: const AlwaysStoppedAnimation(AppColors.water),
+              ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
 }
 
-class _SupplementsCard extends StatelessWidget {
-  const _SupplementsCard({
-    required this.supplements,
-    required this.logs,
-    required this.onQuickLog,
-    required this.onCustom,
-    required this.onDeleteLog,
-  });
+class _SupplementsCompactCard extends StatelessWidget {
+  const _SupplementsCompactCard({required this.logs, required this.onTap});
 
-  final List<Supplement> supplements;
   final List<SupplementLog> logs;
-  final ValueChanged<Supplement> onQuickLog;
-  final VoidCallback onCustom;
-  final ValueChanged<int> onDeleteLog;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.medication_outlined,
-                color: AppColors.dropSet,
-                size: 18,
-              ),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Supplements',
-                  style: TextStyle(
-                    color: AppColors.primaryText,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              TextButton(onPressed: onCustom, child: const Text('+ Custom')),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(15),
+      child: Container(
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppColors.dropSet.withValues(alpha: 0.18),
+              const Color(0xFF141414),
             ],
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: supplements.map((s) {
-              final done = logs.any((l) => l.supplementName == s.name);
-              return FilterChip(
-                label: Text(s.name, style: const TextStyle(fontSize: 12)),
-                selected: done,
-                selectedColor: AppColors.success.withValues(alpha: 0.2),
-                onSelected: (_) => onQuickLog(s),
-              );
-            }).toList(),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: AppColors.dropSet.withValues(alpha: 0.45),
+            width: 0.9,
           ),
-          if (logs.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            ...logs.map(
-              (l) => Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '✓ ${l.supplementName} (${l.quantity} ${l.unit})',
-                    style: const TextStyle(
-                      color: AppColors.success,
-                      fontSize: 12,
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.medication_rounded,
+                  color: AppColors.dropSet,
+                  size: 22,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Supplements',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        logs.isEmpty
+                            ? 'Tap to log'
+                            : '${logs.length} logged today',
+                        style: const TextStyle(
+                          color: AppColors.dropSet,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: AppColors.dropSet.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.dropSet.withValues(alpha: 0.45),
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.close,
-                      size: 15,
-                      color: AppColors.secondaryText,
-                    ),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => onDeleteLog(l.id!),
+                  child: const Icon(
+                    Icons.add,
+                    color: AppColors.primaryText,
+                    size: 16,
                   ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: logs.isNotEmpty ? 1.0 : 0.0,
+                minHeight: 3.5,
+                backgroundColor: AppColors.secondaryBackground,
+                valueColor: const AlwaysStoppedAnimation(AppColors.dropSet),
               ),
             ),
           ],
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class _QuickAddFoodSheet extends ConsumerStatefulWidget {
+  const _QuickAddFoodSheet({required this.logDate, required this.mealCategory});
+
+  final String logDate;
+  final MealCategory mealCategory;
+
+  @override
+  ConsumerState<_QuickAddFoodSheet> createState() => _QuickAddFoodSheetState();
+}
+
+class _QuickAddFoodSheetState extends ConsumerState<_QuickAddFoodSheet> {
+  String _query = '';
+  List<FoodItem> _foods = const [];
+  FoodItem? _selected;
+  double _qty = 100;
+
+  static const _quickKeywords = [
+    ('Oats', 'Oats'),
+    ('Banana', 'Banana'),
+    ('Milk', 'Milk'),
+    ('Egg', 'Egg'),
+    ('Paneer', 'Paneer'),
+    ('Nuts', 'Peanuts'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _search('');
+  }
+
+  Future<void> _search(String q) async {
+    final list = await ref
+        .read(nutritionRepositoryProvider)
+        .searchFoods(query: q);
+    if (mounted) {
+      setState(() {
+        _foods = list.take(12).toList();
+        _selected ??= _foods.isNotEmpty ? _foods.first : null;
+        if (_selected != null) _qty = _selected!.referenceQty;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = _selected;
+    final mult = f != null ? (f.multiplierFor(_qty, f.referenceUnit) ?? 1) : 1;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          MediaQuery.of(context).viewInsets.bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryOrange,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.restaurant_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Add Food – ${widget.mealCategory.name}',
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close, color: AppColors.secondaryText),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () {},
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    icon: const Icon(Icons.search, size: 16),
+                    label: const Text(
+                      'Search Food',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => FoodLibraryScreen(
+                            logDate: widget.logDate,
+                            mealCategoryName: widget.mealCategory.name,
+                            mealCategoryId: widget.mealCategory.id,
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.menu_book_outlined, size: 16),
+                    label: const Text(
+                      'Full Library',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search food (e.g. oats, banana, milk)',
+                prefixIcon: Icon(Icons.search, color: AppColors.secondaryText),
+              ),
+              onChanged: (v) {
+                _query = v;
+                _search(v);
+              },
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ..._quickKeywords.map((kw) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ActionChip(
+                        label: Text(
+                          kw.$1,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        onPressed: () async {
+                          final list = await ref
+                              .read(nutritionRepositoryProvider)
+                              .searchFoods(query: kw.$2);
+                          if (list.isNotEmpty && mounted) {
+                            setState(() {
+                              _selected = list.first;
+                              _qty = list.first.referenceQty;
+                            });
+                          }
+                        },
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+            if (_query.isNotEmpty && _foods.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 110),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _foods.length,
+                  itemBuilder: (_, i) {
+                    final item = _foods[i];
+                    return ListTile(
+                      dense: true,
+                      title: Text(item.name),
+                      subtitle: Text(
+                        '${item.calories.round()} kcal / ${item.referenceQty.toStringAsFixed(0)} ${item.referenceUnit}',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onTap: () => setState(() {
+                        _selected = item;
+                        _qty = item.referenceQty;
+                      }),
+                    );
+                  },
+                ),
+              ),
+            if (f != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            f.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.primaryText,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          Text(
+                            '${f.calories.round()} kcal per ${f.referenceQty.toStringAsFixed(0)} ${f.referenceUnit}',
+                            style: const TextStyle(
+                              color: AppColors.secondaryText,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        final step =
+                            f.referenceUnit == 'g' || f.referenceUnit == 'ml'
+                            ? 25.0
+                            : 1.0;
+                        setState(() => _qty = max(step, _qty - step));
+                      },
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    Text(
+                      '${_qty.toStringAsFixed(0)} ${f.referenceUnit}',
+                      style: const TextStyle(
+                        color: AppColors.primaryText,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        final step =
+                            f.referenceUnit == 'g' || f.referenceUnit == 'ml'
+                            ? 25.0
+                            : 1.0;
+                        setState(() => _qty += step);
+                      },
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _macroMini(
+                    '${(f.calories * mult).round()}',
+                    'kcal',
+                    AppColors.primaryOrange,
+                  ),
+                  _macroMini(
+                    '${(f.protein * mult).toStringAsFixed(1)} g',
+                    'Protein',
+                    AppColors.protein,
+                  ),
+                  _macroMini(
+                    '${(f.carbs * mult).toStringAsFixed(1)} g',
+                    'Carbs',
+                    AppColors.carbs,
+                  ),
+                  _macroMini(
+                    '${(f.fats * mult).toStringAsFixed(1)} g',
+                    'Fats',
+                    AppColors.fats,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    await ref
+                        .read(nutritionRepositoryProvider)
+                        .logFoodFromItem(
+                          date: widget.logDate,
+                          mealCategoryName: widget.mealCategory.name,
+                          mealCategoryId: widget.mealCategory.id,
+                          food: f,
+                          quantity: _qty,
+                          unit: f.referenceUnit,
+                        );
+                    ref.read(nutritionDataVersionProvider.notifier).state++;
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                  icon: const Icon(Icons.add),
+                  label: Text('Add to ${widget.mealCategory.name}'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _macroMini(String val, String label, Color color) {
+    return Column(
+      children: [
+        Text(
+          val,
+          style: TextStyle(
+            color: color,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.secondaryText, fontSize: 10),
+        ),
+      ],
     );
   }
 }
