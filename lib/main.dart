@@ -107,54 +107,66 @@ class MainShell extends ConsumerWidget {
                   child: InkWell(
                     onTap: () =>
                         ref.read(bottomTabIndexProvider.notifier).state = i,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedContainer(
-                          duration: AppMotion.effective(
-                            context,
-                            AppMotion.smallTransition,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? AppColors.primaryOrange.withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedContainer(
+                            duration: AppMotion.effective(
+                              context,
+                              AppMotion.smallTransition,
+                            ),
+                            curve: AppMotion.easeOut,
+                            height: 3,
+                            width: active ? 22 : 0,
+                            margin: const EdgeInsets.only(bottom: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryOrange,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
-                          curve: AppMotion.easeOut,
-                          height: 3,
-                          width: active ? 22 : 0,
-                          margin: const EdgeInsets.only(bottom: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryOrange,
-                            borderRadius: BorderRadius.circular(2),
+                          AnimatedScale(
+                            scale: active ? 1.08 : 1.0,
+                            duration: AppMotion.effective(
+                              context,
+                              AppMotion.smallTransition,
+                            ),
+                            curve: AppMotion.easeOut,
+                            child: Icon(
+                              active ? item.activeIcon : item.icon,
+                              size: 21,
+                              color: active
+                                  ? AppColors.primaryOrange
+                                  : AppColors.secondaryText,
+                            ),
                           ),
-                        ),
-                        AnimatedScale(
-                          scale: active ? 1.08 : 1.0,
-                          duration: AppMotion.effective(
-                            context,
-                            AppMotion.smallTransition,
+                          const SizedBox(height: 2),
+                          Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: active
+                                  ? AppColors.primaryOrange
+                                  : AppColors.secondaryText,
+                              fontSize: 11,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
                           ),
-                          curve: AppMotion.easeOut,
-                          child: Icon(
-                            active ? item.activeIcon : item.icon,
-                            size: 21,
-                            color: active
-                                ? AppColors.primaryOrange
-                                : AppColors.secondaryText,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: active
-                                ? AppColors.primaryOrange
-                                : AppColors.secondaryText,
-                            fontSize: 11,
-                            fontWeight: active
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );

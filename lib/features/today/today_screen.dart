@@ -174,7 +174,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   final screenHeight = MediaQuery.of(context).size.height;
                   final textScale = MediaQuery.textScalerOf(context).scale(1.0);
                   final heroMaxHeight =
-                      (screenHeight * 0.36).clamp(260.0, 304.0) +
+                      (screenHeight * 0.43).clamp(312.0, 348.0) +
                       ((textScale - 1.0).clamp(0.0, 0.5) * 44);
                   final heroMinHeight =
                       112.0 + ((textScale - 1.0).clamp(0.0, 0.5) * 20);
@@ -233,7 +233,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                           pinned: true,
                           delegate: _WeeklyCalendarSliverDelegate(
                             extent:
-                                106 + ((textScale - 1.0).clamp(0.0, 0.5) * 18),
+                                138 + ((textScale - 1.0).clamp(0.0, 0.5) * 18),
                             child: Container(
                               color: AppColors.background,
                               padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
@@ -270,12 +270,40 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Flexible(
-                                    child: Text(
-                                      template.subtitle,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AppColors.secondaryText,
-                                        fontSize: 12,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.inputBackground,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                          width: 0.8,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.layers_outlined,
+                                            size: 13,
+                                            color: AppColors.primaryOrange,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Flexible(
+                                            child: Text(
+                                              template.subtitle,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: AppColors.secondaryText,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -403,9 +431,33 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                                 ],
                                               ),
                                             ),
-                                            Padding(
-                                              padding: const EdgeInsets.only(
+                                            Container(
+                                              margin: const EdgeInsets.only(
                                                 right: 8,
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: isDone
+                                                    ? AppColors.success
+                                                          .withValues(
+                                                            alpha: 0.16,
+                                                          )
+                                                    : AppColors.inputBackground,
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                                border: Border.all(
+                                                  color: isDone
+                                                      ? AppColors.success
+                                                            .withValues(
+                                                              alpha: 0.45,
+                                                            )
+                                                      : AppColors.border,
+                                                  width: 0.8,
+                                                ),
                                               ),
                                               child: Text(
                                                 '$doneCount/${item.prescribedSets}',
@@ -416,7 +468,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                                             ? AppColors
                                                                   .limeAccent
                                                             : AppColors
-                                                                  .secondaryText),
+                                                                  .primaryText),
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w700,
                                                 ),
@@ -480,33 +532,50 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ],
           ),
         ),
-        IconButton(
+        _headerIconBox(
           tooltip: 'Weekly Report',
-          visualDensity: VisualDensity.compact,
-          onPressed: () {
+          icon: Icons.bar_chart_rounded,
+          onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const WeeklyReportScreen()),
             );
           },
-          icon: const Icon(
-            Icons.bar_chart_rounded,
-            color: AppColors.secondaryText,
-          ),
         ),
-        IconButton(
+        const SizedBox(width: 8),
+        _headerIconBox(
           tooltip: 'Settings & Backup',
-          visualDensity: VisualDensity.compact,
-          onPressed: () {
+          icon: Icons.settings_outlined,
+          onTap: () {
             Navigator.of(
               context,
             ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
           },
-          icon: const Icon(
-            Icons.settings_outlined,
-            color: AppColors.secondaryText,
-          ),
         ),
       ],
+    );
+  }
+
+  Widget _headerIconBox({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.inputBackground,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: AppColors.border, width: 0.9),
+          ),
+          child: Icon(icon, size: 20, color: AppColors.primaryOrange),
+        ),
+      ),
     );
   }
 
@@ -625,14 +694,26 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(
-                  'This Week — PPL (6 Days)',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.primaryText,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_month_outlined,
+                      size: 15,
+                      color: AppColors.primaryOrange,
+                    ),
+                    SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'This Week — PPL (6 Days)',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               SizedBox(width: 8),
@@ -674,9 +755,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.cardBackground
+                          ? AppColors.primaryOrange.withValues(alpha: 0.16)
                           : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(10),
+                      border: isSelected
+                          ? Border.all(
+                              color: AppColors.primaryOrange.withValues(
+                                alpha: 0.45,
+                              ),
+                              width: 0.85,
+                            )
+                          : null,
                     ),
                     child: Column(
                       children: [
@@ -745,8 +834,39 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               );
             }),
           ),
+          const SizedBox(height: 5),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 2,
+            children: [
+              _legendDot('Push', AppColors.push),
+              _legendDot('Pull', AppColors.pull),
+              _legendDot('Legs', AppColors.legs),
+              _legendDot('Partial', AppColors.primaryOrange),
+              _legendDot('Rest', AppColors.restGrey),
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _legendDot(String label, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 5,
+          height: 5,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 3),
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.secondaryText, fontSize: 9.5),
+        ),
+      ],
     );
   }
 }
@@ -819,144 +939,173 @@ class _TodayHeroSliverDelegate extends SliverPersistentHeaderDelegate {
                     opacity: expandedOpacity,
                     child: SingleChildScrollView(
                       physics: const NeverScrollableScrollPhysics(),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            height: lerpDouble(186, 120, t),
-                            width: double.infinity,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Positioned(
-                                  right: -12,
-                                  top: 0,
-                                  bottom: 0,
-                                  width: screenWidth * 0.60,
-                                  child: ShaderMask(
-                                    shaderCallback: (rect) {
-                                      return const LinearGradient(
-                                        begin: Alignment.centerLeft,
-                                        end: Alignment.centerRight,
-                                        colors: [
-                                          Colors.transparent,
-                                          Colors.white,
-                                          Colors.white,
-                                          Colors.transparent,
-                                        ],
-                                        stops: [0.0, 0.34, 0.92, 1.0],
-                                      ).createShader(rect);
-                                    },
-                                    blendMode: BlendMode.dstIn,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF241406), Color(0xFF141414)],
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: AppColors.primaryOrange.withValues(
+                              alpha: 0.35,
+                            ),
+                            width: 1,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              height: lerpDouble(182, 118, t),
+                              width: double.infinity,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned(
+                                    right: -12,
+                                    top: 0,
+                                    bottom: 0,
+                                    width: screenWidth * 0.60,
                                     child: ShaderMask(
                                       shaderCallback: (rect) {
                                         return const LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
+                                          begin: Alignment.centerLeft,
+                                          end: Alignment.centerRight,
                                           colors: [
+                                            Colors.transparent,
                                             Colors.white,
                                             Colors.white,
                                             Colors.transparent,
                                           ],
-                                          stops: [0.0, 0.72, 1.0],
+                                          stops: [0.0, 0.34, 0.92, 1.0],
                                         ).createShader(rect);
                                       },
                                       blendMode: BlendMode.dstIn,
-                                      child: Image.asset(
-                                        heroAsset,
-                                        fit: BoxFit.cover,
-                                        alignment: Alignment.topCenter,
-                                        errorBuilder: (_, __, ___) =>
-                                            const SizedBox.shrink(),
+                                      child: ShaderMask(
+                                        shaderCallback: (rect) {
+                                          return const LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.white,
+                                              Colors.white,
+                                              Colors.transparent,
+                                            ],
+                                            stops: [0.0, 0.72, 1.0],
+                                          ).createShader(rect);
+                                        },
+                                        blendMode: BlendMode.dstIn,
+                                        child: Image.asset(
+                                          heroAsset,
+                                          fit: BoxFit.cover,
+                                          alignment: Alignment.topCenter,
+                                          errorBuilder: (_, __, ___) =>
+                                              const SizedBox.shrink(),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    right: screenWidth * 0.40,
-                                    top: 2,
-                                    bottom: 2,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        template.name.toUpperCase(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: AppColors.primaryText,
-                                          fontSize: 30,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: -0.7,
-                                          height: 1.05,
+                                  Padding(
+                                    padding: EdgeInsets.only(
+                                      right: screenWidth * 0.40,
+                                      top: 2,
+                                      bottom: 2,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          template.name.toUpperCase(),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: AppColors.primaryText,
+                                            fontSize: 30,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: -0.7,
+                                            height: 1.05,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        template.targetMuscles,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: AppColors.secondaryText,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          template.targetMuscles,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: AppColors.secondaryText,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w500,
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Wrap(
-                                        spacing: 6,
-                                        runSpacing: 5,
-                                        children: [
-                                          _chip(
-                                            Icons.fitness_center,
-                                            '$exerciseCount Exercises',
+                                        const SizedBox(height: 6),
+                                        Container(
+                                          width: 32,
+                                          height: 3,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primaryOrange,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
                                           ),
-                                          _chip(
-                                            Icons.layers_outlined,
-                                            hasSession
-                                                ? '$completedSets/$totalSets Sets'
-                                                : '$plannedSets Sets',
-                                          ),
-                                          _chip(
-                                            Icons.schedule_outlined,
-                                            template.estimatedDurationLabel,
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 5,
+                                          children: [
+                                            _chip(
+                                              Icons.fitness_center,
+                                              '$exerciseCount Exercises',
+                                            ),
+                                            _chip(
+                                              Icons.layers_outlined,
+                                              hasSession
+                                                  ? '$completedSets/$totalSets Sets'
+                                                  : '$plannedSets Sets',
+                                            ),
+                                            _chip(
+                                              Icons.schedule_outlined,
+                                              template.estimatedDurationLabel,
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          WorkoutProgressBar(
-                            ratio: ratio,
-                            isCompleted: isCompleted,
-                            label: isCompleted
-                                ? (sessionStatus == SessionStatus.completed
-                                      ? 'Workout Completed'
-                                      : 'Partially Completed')
-                                : 'Workout Progress',
-                          ),
-                          const SizedBox(height: 10),
-                          PrimaryBlueButton(
-                            label: isCompleted
-                                ? 'View Session Details'
-                                : (isInProgress
-                                      ? 'Continue Workout'
-                                      : 'Start Workout'),
-                            icon: isCompleted
-                                ? Icons.check_circle_outline
-                                : Icons.play_arrow_rounded,
-                            height: 50,
-                            onPressed: onAction,
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            WorkoutProgressBar(
+                              ratio: ratio,
+                              isCompleted: isCompleted,
+                              label: isCompleted
+                                  ? (sessionStatus == SessionStatus.completed
+                                        ? 'Workout Completed'
+                                        : 'Partially Completed')
+                                  : 'Workout Progress',
+                            ),
+                            const SizedBox(height: 10),
+                            PrimaryBlueButton(
+                              label: isCompleted
+                                  ? 'View Session Details'
+                                  : (isInProgress
+                                        ? 'Continue Workout'
+                                        : 'Start Workout'),
+                              icon: isCompleted
+                                  ? Icons.check_circle_outline
+                                  : Icons.play_arrow_rounded,
+                              height: 48,
+                              onPressed: onAction,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
