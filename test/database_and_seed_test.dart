@@ -17,6 +17,7 @@ import 'package:ppl_tracker/data/repositories/plan_repository.dart';
 import 'package:ppl_tracker/data/repositories/workout_repository.dart';
 import 'package:ppl_tracker/data/seed/food_seed_data.dart';
 import 'package:ppl_tracker/data/seed/ppl_seed_data.dart';
+import 'package:ppl_tracker/features/nutrition/nutrition_goals_screen.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -531,6 +532,26 @@ void main() {
       expect(restoredSessions.length, 1);
       expect(restoredSessions.first.exercises.first.sets.first.weight, 75);
       await fileHelper.close();
+    },
+  );
+
+  test(
+    'Nutrition goal estimator uses 1.45 desk-job + 6d PPL multiplier accurately',
+    () {
+      final est = estimateNutritionTargets(
+        weightKg: 62,
+        heightCm: 166,
+        ageYears: 27,
+        sex: 'male',
+        activityMultiplier: 1.45,
+        goalType: 'muscle_gain',
+      );
+      expect(est.maintenanceCalories, 2215);
+      expect(est.targetCalories, 2400);
+      expect(est.proteinG, 125);
+      expect(est.carbsG, 318);
+      expect(est.fatG, 70);
+      expect(est.fiberG, 32);
     },
   );
 }
