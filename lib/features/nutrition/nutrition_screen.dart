@@ -1,4 +1,4 @@
-import 'dart:math';
+﻿import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -530,20 +530,6 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryOrange,
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        child: const Icon(
-                          Icons.restaurant_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -552,18 +538,43 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                               'Nutrition',
                               style: Theme.of(context).textTheme.headlineMedium,
                             ),
+                            const SizedBox(height: 2),
                             const Text(
-                              'Track your daily macros (manual entry)',
+                              'Track your daily intake & stay on target.',
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: AppColors.secondaryText,
-                                fontSize: 12,
+                                fontSize: 13,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      if (summaryAsync.valueOrNull != null)
+                      InkWell(
+                        onTap: () {
+                          ref.read(bottomTabIndexProvider.notifier).state = 3;
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.cardBackground,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.border,
+                              width: 0.85,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.bar_chart_rounded,
+                            size: 20,
+                            color: AppColors.primaryOrange,
+                          ),
+                        ),
+                      ),
+                      if (summaryAsync.valueOrNull != null) ...[
+                        const SizedBox(width: 8),
                         InkWell(
                           onTap: () => Navigator.push(
                             context,
@@ -573,27 +584,26 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                               ),
                             ),
                           ),
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(12),
                           child: Container(
-                            width: 38,
-                            height: 38,
+                            width: 40,
+                            height: 40,
                             decoration: BoxDecoration(
-                              color: AppColors.inputBackground,
-                              borderRadius: BorderRadius.circular(11),
+                              color: AppColors.cardBackground,
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: AppColors.primaryOrange.withValues(
-                                  alpha: 0.45,
-                                ),
-                                width: 0.9,
+                                color: AppColors.border,
+                                width: 0.85,
                               ),
                             ),
                             child: const Icon(
                               Icons.settings_outlined,
-                              size: 19,
-                              color: AppColors.primaryOrange,
+                              size: 20,
+                              color: AppColors.primaryText,
                             ),
                           ),
                         ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -603,8 +613,8 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.secondaryBackground,
-                      borderRadius: BorderRadius.circular(12),
+                      color: AppColors.cardBackground,
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: AppColors.border, width: 0.85),
                     ),
                     child: Row(
@@ -707,6 +717,18 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        "Today's Overview",
+                        style: TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _TodaysOverviewCard(summary: summary),
                     ],
                   );
                 },
@@ -1192,6 +1214,145 @@ class _WaterCompactCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TodaysOverviewCard extends StatelessWidget {
+  const _TodaysOverviewCard({required this.summary});
+
+  final DailyNutritionSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final cal = summary.totalCalories.round();
+    final calTarget = summary.goal.caloriesTarget.round().clamp(1, 10000);
+    final pro = summary.totalProtein.round();
+    final proTarget = summary.goal.proteinTarget.round().clamp(1, 1000);
+    final carb = summary.totalCarbs.round();
+    final carbTarget = summary.goal.carbsTarget.round().clamp(1, 2000);
+    final fat = summary.totalFats.round();
+    final fatTarget = summary.goal.fatsTarget.round().clamp(1, 1000);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border, width: 0.85),
+      ),
+      child: Column(
+        children: [
+          _overviewRow(
+            icon: Icons.local_fire_department_rounded,
+            label: 'Calories',
+            valueText:
+                '${NumberFormat('#,###').format(cal)} / ${NumberFormat('#,###').format(calTarget)} kcal',
+            ratio: cal / calTarget,
+            color: AppColors.primaryOrange,
+          ),
+          const SizedBox(height: 12),
+          _overviewRow(
+            icon: Icons.fitness_center_rounded,
+            label: 'Protein',
+            valueText: '$pro / $proTarget g',
+            ratio: pro / proTarget,
+            color: AppColors.protein,
+          ),
+          const SizedBox(height: 12),
+          _overviewRow(
+            icon: Icons.grain_rounded,
+            label: 'Carbs',
+            valueText: '$carb / $carbTarget g',
+            ratio: carb / carbTarget,
+            color: AppColors.carbs,
+          ),
+          const SizedBox(height: 12),
+          _overviewRow(
+            icon: Icons.water_drop_rounded,
+            label: 'Fats',
+            valueText: '$fat / $fatTarget g',
+            ratio: fat / fatTarget,
+            color: AppColors.fats,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _overviewRow({
+    required IconData icon,
+    required String label,
+    required String valueText,
+    required double ratio,
+    required Color color,
+  }) {
+    final pct = (ratio * 100).round();
+    final clamped = ratio.clamp(0.0, 1.0);
+
+    return Row(
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Icon(icon, size: 16, color: color),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    '$pct%',
+                    style: TextStyle(
+                      color: pct > 100
+                          ? AppColors.error
+                          : AppColors.secondaryText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 1),
+              Text(
+                valueText,
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 11.5,
+                ),
+              ),
+              const SizedBox(height: 5),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: clamped,
+                  minHeight: 5,
+                  backgroundColor: AppColors.elevatedSurface,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    pct > 100 ? AppColors.error : color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
