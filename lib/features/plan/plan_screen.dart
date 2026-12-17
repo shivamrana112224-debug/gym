@@ -390,16 +390,9 @@ class _WorkoutDayCard extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [catColor.withValues(alpha: 0.14), const Color(0xFF171717)],
-          ),
+          color: AppColors.cardBackground,
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(
-            color: catColor.withValues(alpha: 0.42),
-            width: 0.9,
-          ),
+          border: Border.all(color: AppColors.border, width: 0.85),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(

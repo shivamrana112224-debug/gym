@@ -145,8 +145,8 @@ class _ExerciseLoggingScreenState extends ConsumerState<ExerciseLoggingScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: const BoxDecoration(
-        color: AppColors.secondaryBackground,
-        border: Border(top: BorderSide(color: AppColors.border)),
+        color: AppColors.cardBackground,
+        border: Border(top: BorderSide(color: AppColors.border, width: 0.8)),
       ),
       child: Row(
         children: [
@@ -603,10 +603,10 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.dropSet.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.dropSet.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: AppColors.dropSet.withValues(alpha: 0.35),
+                  color: AppColors.dropSet.withValues(alpha: 0.28),
                 ),
               ),
               child: Column(

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +11,7 @@ import '../../core/theme/app_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/exercise_thumbnail.dart';
 import '../../data/models/enums.dart';
+import '../../data/models/nutrition_models.dart';
 import '../../data/models/workout_session.dart';
 import '../../data/models/workout_template.dart';
 import '../../data/repositories/analytics_repository.dart';
@@ -122,7 +123,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Fixed top header — never scrolls away
+            // Fixed top header â€” never scrolls away
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 12, 6),
               child: _buildHeader(context, now, selectedDate, selectedWeekday),
@@ -170,19 +171,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   final isInProgress =
                       matchingSession != null &&
                       matchingSession.status == SessionStatus.inProgress;
-
-                  final screenHeight = MediaQuery.of(context).size.height;
-                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-                  final heroMaxHeight =
-                      (screenHeight * 0.43).clamp(312.0, 348.0) +
-                      ((textScale - 1.0).clamp(0.0, 0.5) * 44);
-                  final heroMinHeight =
-                      112.0 + ((textScale - 1.0).clamp(0.0, 0.5) * 20);
+                  final nutritionAsync = ref.watch(
+                    dailyNutritionSummaryProvider,
+                  );
 
                   return RefreshIndicator(
                     color: AppColors.primaryOrange,
                     onRefresh: () async {
                       ref.read(workoutDataVersionProvider.notifier).state++;
+                      ref.read(nutritionDataVersionProvider.notifier).state++;
                     },
                     child: CustomScrollView(
                       key: const PageStorageKey<String>('today_scroll'),
@@ -190,68 +187,67 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         if (activeSession != null &&
                             activeSession.id != matchingSession?.id)
                           SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                             sliver: SliverToBoxAdapter(
                               child: _buildResumeBanner(context, activeSession),
                             ),
                           ),
-                        if (template.isRestDay)
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                            sliver: SliverToBoxAdapter(
-                              child: _buildRestDayHero(context, template),
-                            ),
-                          )
-                        else
-                          SliverPersistentHeader(
-                            pinned: true,
-                            delegate: _TodayHeroSliverDelegate(
-                              minExtentHeight: heroMinHeight,
-                              maxExtentHeight: heroMaxHeight,
-                              template: template,
-                              heroAsset: _heroAssetForCategory(
-                                template.category,
-                              ),
-                              exerciseCount: templateExercises.length,
-                              plannedSets: plannedSets,
-                              completedSets: completedSets,
-                              totalSets: totalSets,
-                              ratio: ratio,
-                              isCompleted: isCompleted,
-                              isInProgress: isInProgress,
-                              hasSession: matchingSession != null,
-                              sessionStatus: matchingSession?.status,
-                              onAction: () => _openSession(
-                                context,
-                                template,
-                                selectedDateYmd,
-                                matchingSession,
-                              ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                          sliver: SliverToBoxAdapter(
+                            child: template.isRestDay
+                                ? _buildRestDayHero(context, template)
+                                : _buildHeroCard(
+                                    context: context,
+                                    template: template,
+                                    heroAsset: _heroAssetForCategory(
+                                      template.category,
+                                    ),
+                                    exerciseCount: templateExercises.length,
+                                    plannedSets: plannedSets,
+                                    completedSets: completedSets,
+                                    totalSets: totalSets,
+                                    ratio: ratio,
+                                    isCompleted: isCompleted,
+                                    isInProgress: isInProgress,
+                                    hasSession: matchingSession != null,
+                                    sessionStatus: matchingSession?.status,
+                                    onAction: () => _openSession(
+                                      context,
+                                      template,
+                                      selectedDateYmd,
+                                      matchingSession,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          sliver: SliverToBoxAdapter(
+                            child: _buildWeeklyCalendar(
+                              context,
+                              ref,
+                              templates,
+                              sessions,
+                              weekStart,
+                              selectedWeekday,
+                              now.weekday,
                             ),
                           ),
-                        SliverPersistentHeader(
-                          pinned: true,
-                          delegate: _WeeklyCalendarSliverDelegate(
-                            extent:
-                                138 + ((textScale - 1.0).clamp(0.0, 0.5) * 18),
-                            child: Container(
-                              color: AppColors.background,
-                              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                              child: _buildWeeklyCalendar(
-                                context,
-                                ref,
-                                templates,
-                                sessions,
-                                weekStart,
-                                selectedWeekday,
-                                now.weekday,
-                              ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          sliver: SliverToBoxAdapter(
+                            child: _buildNutritionWaterRow(
+                              context,
+                              ref,
+                              nutritionAsync.valueOrNull,
                             ),
                           ),
                         ),
                         if (!template.isRestDay) ...[
                           SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                             sliver: SliverToBoxAdapter(
                               child: Row(
                                 mainAxisAlignment:
@@ -263,45 +259,42 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: AppColors.primaryText,
-                                        fontSize: 16,
+                                        fontSize: 17,
                                         fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.2,
                                       ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.inputBackground,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(
-                                          color: AppColors.border,
-                                          width: 0.8,
-                                        ),
+                                  InkWell(
+                                    onTap: () => _openSession(
+                                      context,
+                                      template,
+                                      selectedDateYmd,
+                                      matchingSession,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 2,
                                       ),
                                       child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const Icon(
-                                            Icons.layers_outlined,
-                                            size: 13,
-                                            color: AppColors.primaryOrange,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Flexible(
-                                            child: Text(
-                                              template.subtitle,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: AppColors.secondaryText,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                          Text(
+                                            'See All',
+                                            style: TextStyle(
+                                              color: AppColors.primaryOrange,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
                                             ),
+                                          ),
+                                          SizedBox(width: 3),
+                                          Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 14,
+                                            color: AppColors.primaryOrange,
                                           ),
                                         ],
                                       ),
@@ -417,7 +410,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                                             .center,
                                                     children: [
                                                       Text(
-                                                        '${item.prescribedSets} sets × ${item.repRangeLabel}',
+                                                        '${item.prescribedSets} sets Ã— ${item.repRangeLabel}',
                                                         style: const TextStyle(
                                                           color: AppColors
                                                               .secondaryText,
@@ -505,6 +498,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     );
   }
 
+  String _greetingForHour(int hour) {
+    if (hour < 12) return 'Good Morning,';
+    if (hour < 17) return 'Good Afternoon,';
+    return 'Good Evening,';
+  }
+
   Widget _buildHeader(
     BuildContext context,
     DateTime now,
@@ -513,17 +512,37 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   ) {
     final isToday = selectedWeekday == now.weekday;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                isToday ? 'Today' : DateFormat('EEEE').format(selectedDate),
-                style: Theme.of(context).textTheme.headlineMedium,
+                _greetingForHour(now.hour),
+                style: const TextStyle(
+                  color: AppColors.primaryText,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w500,
+                  height: 1.15,
+                ),
               ),
+              const SizedBox(height: 1),
+              const Text(
+                'Shivam ðŸ’ª',
+                style: TextStyle(
+                  color: AppColors.primaryText,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 3),
               Text(
-                DateFormat('EEE, MMM d, yyyy').format(selectedDate),
+                isToday
+                    ? 'Stay consistent. Build stronger. ðŸ’ª'
+                    : DateFormat('EEEE Â· MMM d, yyyy').format(selectedDate),
                 style: const TextStyle(
                   color: AppColors.secondaryText,
                   fontSize: 12,
@@ -564,16 +583,16 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          width: 38,
-          height: 38,
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
-            color: AppColors.inputBackground,
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: AppColors.border, width: 0.9),
+            color: AppColors.cardBackground,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border, width: 0.85),
           ),
-          child: Icon(icon, size: 20, color: AppColors.primaryOrange),
+          child: Icon(icon, size: 20, color: AppColors.primaryText),
         ),
       ),
     );
@@ -608,7 +627,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Unfinished ${active.template?.name ?? 'Workout'} (${active.workoutDate}) • ${active.totalCompletedSets}/${active.totalPrescribedSets} sets',
+                'Unfinished ${active.template?.name ?? 'Workout'} (${active.workoutDate}) â€¢ ${active.totalCompletedSets}/${active.totalPrescribedSets} sets',
                 style: const TextStyle(
                   color: AppColors.primaryText,
                   fontSize: 12,
@@ -671,6 +690,301 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     );
   }
 
+  Widget _buildHeroCard({
+    required BuildContext context,
+    required WorkoutTemplate template,
+    required String heroAsset,
+    required int exerciseCount,
+    required int plannedSets,
+    required int completedSets,
+    required int totalSets,
+    required double ratio,
+    required bool isCompleted,
+    required bool isInProgress,
+    required bool hasSession,
+    required SessionStatus? sessionStatus,
+    required VoidCallback onAction,
+  }) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final percent = (ratio * 100).round();
+    final setTotal = hasSession ? totalSets : plannedSets;
+    final ctaLabel = isCompleted
+        ? 'View Session Details'
+        : (isInProgress ? 'Continue Workout' : 'Start Workout');
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF1F2229), AppColors.cardBackground],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border, width: 0.85),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 128,
+            width: double.infinity,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  right: -14,
+                  top: -8,
+                  bottom: -6,
+                  width: screenWidth * 0.56,
+                  child: ShaderMask(
+                    shaderCallback: (rect) {
+                      return const LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Colors.transparent,
+                          Colors.white,
+                          Colors.white,
+                          Colors.transparent,
+                        ],
+                        stops: [0.0, 0.35, 0.94, 1.0],
+                      ).createShader(rect);
+                    },
+                    blendMode: BlendMode.dstIn,
+                    child: ShaderMask(
+                      shaderCallback: (rect) {
+                        return const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                          ],
+                          stops: [0.0, 0.72, 1.0],
+                        ).createShader(rect);
+                      },
+                      blendMode: BlendMode.dstIn,
+                      child: Image.asset(
+                        heroAsset,
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(right: screenWidth * 0.32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.elevatedSurface.withValues(
+                            alpha: 0.9,
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppColors.border,
+                            width: 0.75,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.fitness_center_rounded,
+                              size: 12,
+                              color: AppColors.primaryOrange,
+                            ),
+                            SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                "Today's Workout",
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.primaryText,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        template.name.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.6,
+                          height: 1.05,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        template.targetMuscles,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.secondaryText,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _heroStatBox(
+                Icons.fitness_center_rounded,
+                '$exerciseCount',
+                'Exercises',
+              ),
+              const SizedBox(width: 6),
+              _heroStatBox(
+                Icons.layers_rounded,
+                hasSession ? '$completedSets/$totalSets' : '$plannedSets',
+                'Sets',
+              ),
+              const SizedBox(width: 6),
+              _heroStatBox(
+                Icons.schedule_rounded,
+                template.estimatedDurationLabel.replaceAll(' min', ''),
+                'Min',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  isCompleted
+                      ? (sessionStatus == SessionStatus.completed
+                            ? 'Workout Completed'
+                            : 'Partially Completed')
+                      : 'Workout Progress',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isCompleted
+                        ? AppColors.success
+                        : AppColors.primaryText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$completedSets / $setTotal Sets ($percent%)',
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: ratio.clamp(0.0, 1.0)),
+            duration: AppMotion.effective(context, AppMotion.smallTransition),
+            curve: AppMotion.easeOut,
+            builder: (_, val, __) => ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: LinearProgressIndicator(
+                value: val,
+                minHeight: 6,
+                backgroundColor: AppColors.elevatedSurface,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  isCompleted ? AppColors.success : AppColors.primaryOrange,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          PrimaryBlueButton(
+            label: ctaLabel,
+            icon: isCompleted
+                ? Icons.check_circle_outline
+                : Icons.play_arrow_rounded,
+            height: 48,
+            onPressed: onAction,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroStatBox(IconData icon, String value, String label) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.inputBackground.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border, width: 0.75),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: AppColors.primaryOrange),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.1,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.mutedText,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w500,
+                      height: 1.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildWeeklyCalendar(
     BuildContext context,
     WidgetRef ref,
@@ -680,68 +994,72 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     int selectedWeekday,
     int todayWeekday,
   ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.secondaryBackground,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border, width: 0.75),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Expanded(
+              child: Text(
+                'This Week â€” PPL (6 Days)',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.primaryText,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                ),
+              ),
+            ),
+            InkWell(
+              onTap: () => ref.read(bottomTabIndexProvider.notifier).state = 4,
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.calendar_month_outlined,
-                      size: 15,
-                      color: AppColors.primaryOrange,
-                    ),
-                    SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        'This Week — PPL (6 Days)',
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppColors.primaryText,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    Text(
+                      'View Plan',
+                      style: TextStyle(
+                        color: AppColors.primaryOrange,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    SizedBox(width: 3),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 13,
+                      color: AppColors.primaryOrange,
                     ),
                   ],
                 ),
               ),
-              SizedBox(width: 8),
-              Text(
-                'Tap day',
-                style: TextStyle(color: AppColors.secondaryText, fontSize: 11),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(7, (index) {
-              final weekday = index + 1;
-              final t = templates.firstWhere((e) => e.weekday == weekday);
-              final dayDate = weekStart.add(Duration(days: index));
-              final ymd = AnalyticsRepository.formatYmd(dayDate);
-              final s = sessions
-                  .where((item) => item.workoutDate == ymd)
-                  .firstOrNull;
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: List.generate(7, (index) {
+            final weekday = index + 1;
+            final t = templates.firstWhere((e) => e.weekday == weekday);
+            final dayDate = weekStart.add(Duration(days: index));
+            final ymd = AnalyticsRepository.formatYmd(dayDate);
+            final s = sessions
+                .where((item) => item.workoutDate == ymd)
+                .firstOrNull;
 
-              final isSelected = weekday == selectedWeekday;
-              final isToday = weekday == todayWeekday;
-              final catColor = AppColors.forCategory(t.category);
-              final isDone = s != null && s.status == SessionStatus.completed;
-              final isPartial = s != null && s.status == SessionStatus.partial;
+            final isSelected = weekday == selectedWeekday;
+            final isToday = weekday == todayWeekday;
+            final catColor = AppColors.forCategory(t.category);
+            final isDone = s != null && s.status == SessionStatus.completed;
+            final shortCat = t.isRestDay ? 'Rest' : t.category.label;
 
-              return Expanded(
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(right: index < 6 ? 5 : 0),
                 child: GestureDetector(
                   onTap: () {
                     ref.read(selectedWeekdayProvider.notifier).state = weekday;
@@ -752,22 +1070,21 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       AppMotion.smallTransition,
                     ),
                     curve: AppMotion.easeOut,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.primaryOrange.withValues(alpha: 0.16)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      border: isSelected
-                          ? Border.all(
-                              color: AppColors.primaryOrange.withValues(
-                                alpha: 0.45,
-                              ),
-                              width: 0.85,
-                            )
-                          : null,
+                          ? AppColors.elevatedSurface
+                          : AppColors.cardBackground,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.primaryOrange
+                            : AppColors.border,
+                        width: isSelected ? 1.4 : 0.75,
+                      ),
                     ),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           _dayLabels[index],
@@ -781,484 +1098,389 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                                 : FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        AnimatedScale(
-                          scale: isSelected ? 1.12 : 1.0,
-                          duration: AppMotion.effective(
-                            context,
-                            AppMotion.smallTransition,
+                        const SizedBox(height: 6),
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: isDone
+                                ? AppColors.success
+                                : (isSelected
+                                      ? AppColors.primaryOrange
+                                      : Colors.transparent),
+                            shape: BoxShape.circle,
                           ),
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: isDone
-                                  ? AppColors.success
-                                  : (isSelected
-                                        ? AppColors.primaryOrange
-                                        : AppColors.cardBackground),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: isDone
-                                  ? const Icon(
-                                      Icons.check,
-                                      size: 13,
-                                      color: Colors.white,
-                                    )
+                          child: Center(
+                            child: Icon(
+                              isDone
+                                  ? Icons.check_rounded
                                   : (t.isRestDay
-                                        ? const Icon(
-                                            Icons.bedtime_outlined,
-                                            size: 11,
-                                            color: AppColors.secondaryText,
-                                          )
-                                        : Container(
-                                            width: 6,
-                                            height: 6,
-                                            decoration: BoxDecoration(
-                                              color: isPartial
-                                                  ? AppColors.warningAmber
-                                                  : (isSelected
-                                                        ? Colors.white
-                                                        : catColor),
-                                              shape: BoxShape.circle,
-                                            ),
-                                          )),
+                                        ? Icons.hotel_rounded
+                                        : Icons.fitness_center_rounded),
+                              size: isDone ? 14 : 15,
+                              color: isDone || isSelected
+                                  ? Colors.white
+                                  : catColor,
                             ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          shortCat,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isSelected
+                                ? AppColors.primaryText
+                                : AppColors.mutedText,
+                            fontSize: 10,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-              );
-            }),
+              ),
+            );
+          }),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNutritionWaterRow(
+    BuildContext context,
+    WidgetRef ref,
+    DailyNutritionSummary? summary,
+  ) {
+    final calConsumed = (summary?.totalCalories ?? 0).round();
+    final calTarget = (summary?.goal.caloriesTarget ?? 2400).round();
+    final calProgress = calTarget > 0
+        ? (calConsumed / calTarget).clamp(0.0, 1.0)
+        : 0.0;
+
+    final pro = (summary?.totalProtein ?? 0).round();
+    final proTarget = (summary?.goal.proteinTarget ?? 125).round();
+    final carb = (summary?.totalCarbs ?? 0).round();
+    final carbTarget = (summary?.goal.carbsTarget ?? 318).round();
+    final fat = (summary?.totalFats ?? 0).round();
+    final fatTarget = (summary?.goal.fatsTarget ?? 70).round();
+
+    final waterMl = summary?.totalWaterMl ?? 0;
+    final waterTarget = summary?.goal.waterMlTarget ?? 3000;
+    final waterProgress = waterTarget > 0
+        ? (waterMl / waterTarget).clamp(0.0, 1.0)
+        : 0.0;
+
+    void goToNutrition() => ref.read(bottomTabIndexProvider.notifier).state = 2;
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 3,
+            child: InkWell(
+              onTap: goToNutrition,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border, width: 0.8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryOrange.withValues(
+                              alpha: 0.14,
+                            ),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: const Icon(
+                            Icons.restaurant_rounded,
+                            size: 13,
+                            color: AppColors.primaryOrange,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        const Expanded(
+                          child: Text(
+                            'Nutrition',
+                            style: TextStyle(
+                              color: AppColors.primaryText,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.mutedText,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 64,
+                          height: 64,
+                          child: CustomPaint(
+                            painter: _HomeCalorieRingPainter(
+                              progress: calProgress,
+                              color: calConsumed > calTarget
+                                  ? AppColors.error
+                                  : AppColors.primaryOrange,
+                            ),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    NumberFormat('#,###').format(calConsumed),
+                                    style: const TextStyle(
+                                      color: AppColors.primaryText,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.05,
+                                    ),
+                                  ),
+                                  Text(
+                                    '/${NumberFormat('#,###').format(calTarget)}',
+                                    style: const TextStyle(
+                                      color: AppColors.mutedText,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _miniMacroRow(
+                                'Protein',
+                                '$pro/$proTarget g',
+                                AppColors.protein,
+                              ),
+                              const SizedBox(height: 5),
+                              _miniMacroRow(
+                                'Carbs',
+                                '$carb/$carbTarget g',
+                                AppColors.carbs,
+                              ),
+                              const SizedBox(height: 5),
+                              _miniMacroRow(
+                                'Fats',
+                                '$fat/$fatTarget g',
+                                AppColors.fats,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 5),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 2,
-            children: [
-              _legendDot('Push', AppColors.push),
-              _legendDot('Pull', AppColors.pull),
-              _legendDot('Legs', AppColors.legs),
-              _legendDot('Partial', AppColors.primaryOrange),
-              _legendDot('Rest', AppColors.restGrey),
-            ],
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: InkWell(
+              onTap: goToNutrition,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border, width: 0.8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: AppColors.water.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: const Icon(
+                            Icons.water_drop_rounded,
+                            size: 13,
+                            color: AppColors.water,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text(
+                            'Water',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.primaryText,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppColors.mutedText,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                NumberFormat('#,###').format(waterMl),
+                                style: const TextStyle(
+                                  color: AppColors.primaryText,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  height: 1.0,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '/ ${NumberFormat('#,###').format(waterTarget)} ml',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 10.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.local_drink_rounded,
+                          size: 26,
+                          color: AppColors.water.withValues(alpha: 0.85),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: waterProgress,
+                        minHeight: 5,
+                        backgroundColor: AppColors.elevatedSurface,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.water,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _legendDot(String label, Color color) {
+  Widget _miniMacroRow(String label, String value, Color color) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 5,
-          height: 5,
+          width: 6,
+          height: 6,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 3),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.secondaryText,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
         Text(
-          label,
-          style: const TextStyle(color: AppColors.secondaryText, fontSize: 9.5),
+          value,
+          style: const TextStyle(
+            color: AppColors.primaryText,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ],
     );
   }
 }
 
-class _TodayHeroSliverDelegate extends SliverPersistentHeaderDelegate {
-  _TodayHeroSliverDelegate({
-    required this.minExtentHeight,
-    required this.maxExtentHeight,
-    required this.template,
-    required this.heroAsset,
-    required this.exerciseCount,
-    required this.plannedSets,
-    required this.completedSets,
-    required this.totalSets,
-    required this.ratio,
-    required this.isCompleted,
-    required this.isInProgress,
-    required this.hasSession,
-    required this.sessionStatus,
-    required this.onAction,
-  });
+class _HomeCalorieRingPainter extends CustomPainter {
+  const _HomeCalorieRingPainter({required this.progress, required this.color});
 
-  final double minExtentHeight;
-  final double maxExtentHeight;
-  final WorkoutTemplate template;
-  final String heroAsset;
-  final int exerciseCount;
-  final int plannedSets;
-  final int completedSets;
-  final int totalSets;
-  final double ratio;
-  final bool isCompleted;
-  final bool isInProgress;
-  final bool hasSession;
-  final SessionStatus? sessionStatus;
-  final VoidCallback onAction;
+  final double progress;
+  final Color color;
 
   @override
-  double get minExtent => minExtentHeight;
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width / 2) - 4;
+    const stroke = 6.5;
 
-  @override
-  double get maxExtent => maxExtentHeight;
+    final trackPaint = Paint()
+      ..color = AppColors.elevatedSurface
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
 
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    final span = (maxExtent - minExtent).clamp(1.0, double.infinity);
-    final t = (shrinkOffset / span).clamp(0.0, 1.0);
-    final screenWidth = MediaQuery.of(context).size.width;
-    final expandedOpacity = (1.0 - t * 1.8).clamp(0.0, 1.0);
-    final collapsedOpacity = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
+    final arcPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
 
-    final buttonLabel = isCompleted
-        ? 'View Details'
-        : (isInProgress ? 'Continue Workout' : 'Start Workout');
-
-    return SizedBox.expand(
-      child: ClipRect(
-        child: ColoredBox(
-          color: AppColors.background,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Stack(
-              children: [
-                if (expandedOpacity > 0.01)
-                  Opacity(
-                    opacity: expandedOpacity,
-                    child: SingleChildScrollView(
-                      physics: const NeverScrollableScrollPhysics(),
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF241406), Color(0xFF141414)],
-                          ),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: AppColors.primaryOrange.withValues(
-                              alpha: 0.35,
-                            ),
-                            width: 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              height: lerpDouble(182, 118, t),
-                              width: double.infinity,
-                              child: Stack(
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Positioned(
-                                    right: -12,
-                                    top: 0,
-                                    bottom: 0,
-                                    width: screenWidth * 0.60,
-                                    child: ShaderMask(
-                                      shaderCallback: (rect) {
-                                        return const LinearGradient(
-                                          begin: Alignment.centerLeft,
-                                          end: Alignment.centerRight,
-                                          colors: [
-                                            Colors.transparent,
-                                            Colors.white,
-                                            Colors.white,
-                                            Colors.transparent,
-                                          ],
-                                          stops: [0.0, 0.34, 0.92, 1.0],
-                                        ).createShader(rect);
-                                      },
-                                      blendMode: BlendMode.dstIn,
-                                      child: ShaderMask(
-                                        shaderCallback: (rect) {
-                                          return const LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Colors.white,
-                                              Colors.white,
-                                              Colors.transparent,
-                                            ],
-                                            stops: [0.0, 0.72, 1.0],
-                                          ).createShader(rect);
-                                        },
-                                        blendMode: BlendMode.dstIn,
-                                        child: Image.asset(
-                                          heroAsset,
-                                          fit: BoxFit.cover,
-                                          alignment: Alignment.topCenter,
-                                          errorBuilder: (_, __, ___) =>
-                                              const SizedBox.shrink(),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                      right: screenWidth * 0.40,
-                                      top: 2,
-                                      bottom: 2,
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          template.name.toUpperCase(),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: AppColors.primaryText,
-                                            fontSize: 30,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: -0.7,
-                                            height: 1.05,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          template.targetMuscles,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: AppColors.secondaryText,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Container(
-                                          width: 32,
-                                          height: 3,
-                                          decoration: BoxDecoration(
-                                            color: AppColors.primaryOrange,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 5,
-                                          children: [
-                                            _chip(
-                                              Icons.fitness_center,
-                                              '$exerciseCount Exercises',
-                                            ),
-                                            _chip(
-                                              Icons.layers_outlined,
-                                              hasSession
-                                                  ? '$completedSets/$totalSets Sets'
-                                                  : '$plannedSets Sets',
-                                            ),
-                                            _chip(
-                                              Icons.schedule_outlined,
-                                              template.estimatedDurationLabel,
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            WorkoutProgressBar(
-                              ratio: ratio,
-                              isCompleted: isCompleted,
-                              label: isCompleted
-                                  ? (sessionStatus == SessionStatus.completed
-                                        ? 'Workout Completed'
-                                        : 'Partially Completed')
-                                  : 'Workout Progress',
-                            ),
-                            const SizedBox(height: 10),
-                            PrimaryBlueButton(
-                              label: isCompleted
-                                  ? 'View Session Details'
-                                  : (isInProgress
-                                        ? 'Continue Workout'
-                                        : 'Start Workout'),
-                              icon: isCompleted
-                                  ? Icons.check_circle_outline
-                                  : Icons.play_arrow_rounded,
-                              height: 48,
-                              onPressed: onAction,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (collapsedOpacity > 0.01)
-                  Opacity(
-                    opacity: collapsedOpacity,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.secondaryBackground,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border, width: 0.8),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      template.name.toUpperCase(),
-                                      style: const TextStyle(
-                                        color: AppColors.primaryText,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    Text(
-                                      '$exerciseCount exercises · ${hasSession ? '$completedSets/$totalSets' : '$plannedSets'} sets',
-                                      style: const TextStyle(
-                                        color: AppColors.secondaryText,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(
-                                height: 38,
-                                child: FilledButton(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.primaryOrange,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  onPressed: onAction,
-                                  child: Text(
-                                    buttonLabel,
-                                    style: const TextStyle(
-                                      color: AppColors.primaryText,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: ratio,
-                              minHeight: 5,
-                              backgroundColor: AppColors.cardBackground,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                isCompleted
-                                    ? AppColors.success
-                                    : AppColors.limeAccent,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: AppColors.primaryOrange),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: const TextStyle(
-              color: AppColors.primaryText,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
+    canvas.drawCircle(center, radius, trackPaint);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -math.pi / 2,
+      2 * math.pi * progress,
+      false,
+      arcPaint,
     );
   }
 
   @override
-  bool shouldRebuild(covariant _TodayHeroSliverDelegate oldDelegate) {
-    return template.id != oldDelegate.template.id ||
-        completedSets != oldDelegate.completedSets ||
-        totalSets != oldDelegate.totalSets ||
-        isCompleted != oldDelegate.isCompleted ||
-        isInProgress != oldDelegate.isInProgress ||
-        maxExtentHeight != oldDelegate.maxExtentHeight;
-  }
-}
-
-class _WeeklyCalendarSliverDelegate extends SliverPersistentHeaderDelegate {
-  _WeeklyCalendarSliverDelegate({required this.child, required this.extent});
-
-  final Widget child;
-  final double extent;
-
-  @override
-  double get minExtent => extent;
-
-  @override
-  double get maxExtent => extent;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    return SizedBox.expand(child: child);
-  }
-
-  @override
-  bool shouldRebuild(covariant _WeeklyCalendarSliverDelegate oldDelegate) =>
-      true;
+  bool shouldRepaint(covariant _HomeCalorieRingPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }

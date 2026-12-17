@@ -92,13 +92,13 @@ class MainShell extends ConsumerWidget {
       body: IndexedStack(index: index, children: _tabs),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
-          color: AppColors.secondaryBackground,
-          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+          color: AppColors.cardBackground,
+          border: Border(top: BorderSide(color: AppColors.border, width: 0.8)),
         ),
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 62,
+            height: 60,
             child: Row(
               children: List.generate(_navItems.length, (i) {
                 final item = _navItems[i];
@@ -107,14 +107,19 @@ class MainShell extends ConsumerWidget {
                   child: InkWell(
                     onTap: () =>
                         ref.read(bottomTabIndexProvider.notifier).state = i,
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: AppMotion.effective(
+                        context,
+                        AppMotion.smallTransition,
+                      ),
+                      curve: AppMotion.easeOut,
                       margin: const EdgeInsets.symmetric(
                         horizontal: 4,
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         color: active
-                            ? AppColors.primaryOrange.withValues(alpha: 0.14)
+                            ? AppColors.primaryOrange.withValues(alpha: 0.10)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -127,8 +132,8 @@ class MainShell extends ConsumerWidget {
                               AppMotion.smallTransition,
                             ),
                             curve: AppMotion.easeOut,
-                            height: 3,
-                            width: active ? 22 : 0,
+                            height: 2.5,
+                            width: active ? 20 : 0,
                             margin: const EdgeInsets.only(bottom: 4),
                             decoration: BoxDecoration(
                               color: AppColors.primaryOrange,
@@ -136,7 +141,7 @@ class MainShell extends ConsumerWidget {
                             ),
                           ),
                           AnimatedScale(
-                            scale: active ? 1.08 : 1.0,
+                            scale: active ? 1.06 : 1.0,
                             duration: AppMotion.effective(
                               context,
                               AppMotion.smallTransition,
@@ -147,7 +152,7 @@ class MainShell extends ConsumerWidget {
                               size: 21,
                               color: active
                                   ? AppColors.primaryOrange
-                                  : AppColors.secondaryText,
+                                  : AppColors.mutedText,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -158,7 +163,7 @@ class MainShell extends ConsumerWidget {
                             style: TextStyle(
                               color: active
                                   ? AppColors.primaryOrange
-                                  : AppColors.secondaryText,
+                                  : AppColors.mutedText,
                               fontSize: 11,
                               fontWeight: active
                                   ? FontWeight.w700

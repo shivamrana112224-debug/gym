@@ -87,19 +87,9 @@ class PremiumStatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            accentColor.withValues(alpha: 0.16),
-            const Color(0xFF141414),
-          ],
-        ),
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: accentColor.withValues(alpha: 0.50),
-          width: 0.9,
-        ),
+        border: Border.all(color: AppColors.border, width: 0.85),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -189,19 +179,9 @@ class TrainingVolumeChart extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.primaryOrange.withValues(alpha: 0.14),
-            const Color(0xFF141414),
-          ],
-        ),
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.primaryOrange.withValues(alpha: 0.48),
-          width: 0.9,
-        ),
+        border: Border.all(color: AppColors.border, width: 0.85),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,19 +374,9 @@ class MuscleVolumeDonut extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.dropSet.withValues(alpha: 0.15),
-            const Color(0xFF141414),
-          ],
-        ),
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.dropSet.withValues(alpha: 0.48),
-          width: 0.9,
-        ),
+        border: Border.all(color: AppColors.border, width: 0.85),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

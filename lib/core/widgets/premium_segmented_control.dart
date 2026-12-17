@@ -31,7 +31,7 @@ class PremiumSegmentedControl<T> extends StatelessWidget {
       height: height,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.secondaryBackground,
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border, width: 0.8),
       ),
@@ -64,7 +64,7 @@ class PremiumSegmentedControl<T> extends StatelessWidget {
                               opt.icon,
                               size: 16,
                               color: active
-                                  ? AppColors.primaryText
+                                  ? Colors.white
                                   : AppColors.secondaryText,
                             ),
                             const SizedBox(width: 6),
@@ -74,7 +74,7 @@ class PremiumSegmentedControl<T> extends StatelessWidget {
                             maxLines: 1,
                             style: TextStyle(
                               color: active
-                                  ? AppColors.primaryText
+                                  ? Colors.white
                                   : AppColors.secondaryText,
                               fontSize: 13,
                               fontWeight: FontWeight.w700,

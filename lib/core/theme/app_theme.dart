@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'app_tokens.dart';
 
 class AppTheme {
   AppTheme._();
@@ -9,12 +10,12 @@ class AppTheme {
     const colorScheme = ColorScheme.dark(
       brightness: Brightness.dark,
       primary: AppColors.primaryOrange,
-      secondary: AppColors.limeAccent,
+      secondary: AppColors.secondaryOrange,
       surface: AppColors.cardBackground,
-      onPrimary: AppColors.primaryText,
+      onPrimary: Colors.white,
       onSecondary: AppColors.background,
       onSurface: AppColors.primaryText,
-      error: AppColors.redAccent,
+      error: AppColors.error,
     );
 
     return ThemeData(
@@ -33,7 +34,7 @@ class AppTheme {
         centerTitle: false,
         titleTextStyle: TextStyle(
           color: AppColors.primaryText,
-          fontSize: 18,
+          fontSize: 19,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
         ),
@@ -43,35 +44,77 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadii.card,
           side: const BorderSide(color: AppColors.border, width: 0.75),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primaryOrange,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.elevatedSurface,
+          disabledForegroundColor: AppColors.mutedText,
+          elevation: 0,
+          minimumSize: const Size(0, 48),
+          shape: RoundedRectangleBorder(borderRadius: AppRadii.button),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.primaryText,
+          side: const BorderSide(color: AppColors.border, width: 1),
+          minimumSize: const Size(0, 46),
+          shape: RoundedRectangleBorder(borderRadius: AppRadii.button),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryOrange,
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.inputBackground,
-        hintStyle: const TextStyle(color: AppColors.secondaryText),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        hintStyle: const TextStyle(color: AppColors.mutedText, fontSize: 14),
+        labelStyle: const TextStyle(
+          color: AppColors.secondaryText,
+          fontSize: 13,
+        ),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.border, width: 1.1),
+          borderRadius: AppRadii.input,
+          borderSide: const BorderSide(color: AppColors.border, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.border, width: 1.1),
+          borderRadius: AppRadii.input,
+          borderSide: const BorderSide(color: AppColors.border, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppRadii.input,
           borderSide: const BorderSide(
             color: AppColors.primaryOrange,
-            width: 1.6,
+            width: 1.5,
           ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: AppRadii.input,
+          borderSide: const BorderSide(color: AppColors.error, width: 1.2),
         ),
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.secondaryBackground,
+        backgroundColor: AppColors.cardBackground,
         selectedItemColor: AppColors.primaryOrange,
-        unselectedItemColor: AppColors.secondaryText,
+        unselectedItemColor: AppColors.mutedText,
         type: BottomNavigationBarType.fixed,
         elevation: 0,
         selectedLabelStyle: TextStyle(
@@ -83,37 +126,35 @@ class AppTheme {
           fontWeight: FontWeight.w500,
         ),
       ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.cardBackground,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+      ),
       textTheme: const TextTheme(
-        headlineMedium: TextStyle(
-          color: AppColors.primaryText,
-          fontSize: 28,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.5,
-        ),
-        titleLarge: TextStyle(
-          color: AppColors.primaryText,
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.2,
-        ),
-        titleMedium: TextStyle(
-          color: AppColors.primaryText,
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-        ),
-        bodyMedium: TextStyle(color: AppColors.primaryText, fontSize: 14),
-        bodySmall: TextStyle(color: AppColors.secondaryText, fontSize: 12),
+        headlineMedium: AppTypography.screenTitle,
+        titleLarge: AppTypography.sectionHeading,
+        titleMedium: AppTypography.cardHeading,
+        bodyMedium: AppTypography.body,
+        bodySmall: AppTypography.supporting,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: AppColors.cardBackground,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadii.card,
           side: const BorderSide(color: AppColors.border),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.cardBackground,
-        contentTextStyle: const TextStyle(color: AppColors.primaryText),
+        backgroundColor: AppColors.elevatedSurface,
+        contentTextStyle: const TextStyle(
+          color: AppColors.primaryText,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: AppColors.border),

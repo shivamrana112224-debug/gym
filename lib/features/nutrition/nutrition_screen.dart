@@ -732,18 +732,11 @@ class _CalorieAndMacroCard extends StatelessWidget {
     final progress = (consumed / target).clamp(0.0, 1.0);
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF231407), Color(0xFF141414)],
-        ),
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.primaryOrange.withValues(alpha: 0.42),
-          width: 1,
-        ),
+        border: Border.all(color: AppColors.border, width: 0.85),
       ),
       child: Row(
         children: [
@@ -1032,23 +1025,34 @@ class _ManualIntakeCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withValues(alpha: 0.14), const Color(0xFF141414)],
-        ),
+        color: AppColors.inputBackground,
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: color.withValues(alpha: 0.70), width: 1.1),
+        border: Border.all(color: color.withValues(alpha: 0.32), width: 1),
       ),
       child: Column(
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.secondaryText,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.secondaryText,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
           TextField(
             controller: controller,
@@ -1133,19 +1137,9 @@ class _WaterCompactCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.water.withValues(alpha: 0.18),
-              const Color(0xFF141414),
-            ],
-          ),
+          color: AppColors.cardBackground,
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(
-            color: AppColors.water.withValues(alpha: 0.45),
-            width: 0.9,
-          ),
+          border: Border.all(color: AppColors.border, width: 0.85),
         ),
         child: Row(
           children: [
@@ -1216,19 +1210,9 @@ class _SupplementsCompactCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.dropSet.withValues(alpha: 0.18),
-              const Color(0xFF141414),
-            ],
-          ),
+          color: AppColors.cardBackground,
           borderRadius: BorderRadius.circular(15),
-          border: Border.all(
-            color: AppColors.dropSet.withValues(alpha: 0.45),
-            width: 0.9,
-          ),
+          border: Border.all(color: AppColors.border, width: 0.85),
         ),
         child: Row(
           children: [

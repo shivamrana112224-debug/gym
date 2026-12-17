@@ -191,202 +191,168 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1F1F1F), AppColors.secondaryBackground],
-        ),
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.primaryOrange.withValues(alpha: 0.42),
-          width: 0.9,
-        ),
+        border: Border.all(color: AppColors.border, width: 0.8),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(
-            top: -28,
-            right: -28,
-            child: Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.primaryOrange.withValues(alpha: 0.24),
-                    AppColors.primaryOrange.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            child: Column(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        setState(() {
-                          _focusedMonth = DateTime(
-                            _focusedMonth.year,
-                            _focusedMonth.month - 1,
-                          );
-                        });
-                      },
-                      icon: const Icon(Icons.chevron_left, size: 20),
-                    ),
-                    Text(
-                      DateFormat('MMMM yyyy').format(_focusedMonth),
-                      style: const TextStyle(
-                        color: AppColors.primaryText,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () {
-                        setState(() {
-                          _focusedMonth = DateTime(
-                            _focusedMonth.year,
-                            _focusedMonth.month + 1,
-                          );
-                        });
-                      },
-                      icon: const Icon(Icons.chevron_right, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _WeekdayHeader('Mon'),
-                    _WeekdayHeader('Tue'),
-                    _WeekdayHeader('Wed'),
-                    _WeekdayHeader('Thu'),
-                    _WeekdayHeader('Fri'),
-                    _WeekdayHeader('Sat'),
-                    _WeekdayHeader('Sun'),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                AnimatedSwitcher(
-                  duration: AppMotion.effective(
-                    context,
-                    AppMotion.smallTransition,
-                  ),
-                  child: GridView.builder(
-                    key: ValueKey(
-                      '${_focusedMonth.year}_${_focusedMonth.month}',
-                    ),
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: leadingBlanks + daysInMonth,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 7,
-                          mainAxisSpacing: 3,
-                          crossAxisSpacing: 4,
-                          childAspectRatio: 1.2,
-                        ),
-                    itemBuilder: (context, idx) {
-                      if (idx < leadingBlanks) return const SizedBox.shrink();
-                      final day = idx - leadingBlanks + 1;
-                      final date = DateTime(
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() {
+                      _focusedMonth = DateTime(
                         _focusedMonth.year,
-                        _focusedMonth.month,
-                        day,
+                        _focusedMonth.month - 1,
                       );
-                      final ymd = AnalyticsRepository.formatYmd(date);
-                      final s = byDate[ymd];
-                      final isSelected = ymd == selectedYmd;
-
-                      Color? dotColor;
-                      if (s != null) {
-                        if (s.status == SessionStatus.partial ||
-                            s.status == SessionStatus.inProgress) {
-                          dotColor = AppColors.partialAmber;
-                        } else {
-                          dotColor = AppColors.forCategory(
-                            s.template?.category ?? WorkoutCategory.rest,
-                          );
-                        }
-                      } else if (date.weekday == DateTime.sunday) {
-                        dotColor = AppColors.restGrey;
-                      }
-
-                      return GestureDetector(
-                        onTap: () => setState(() => _selectedDate = date),
-                        child: AnimatedContainer(
-                          duration: AppMotion.effective(
-                            context,
-                            AppMotion.smallTransition,
-                          ),
-                          curve: AppMotion.easeOut,
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppColors.primaryOrange
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                '$day',
-                                style: TextStyle(
-                                  color: isSelected
-                                      ? Colors.white
-                                      : (s != null
-                                            ? AppColors.primaryText
-                                            : AppColors.secondaryText),
-                                  fontSize: 12,
-                                  fontWeight: isSelected || s != null
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Container(
-                                width: 5,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? Colors.white.withValues(alpha: 0.9)
-                                      : (dotColor ?? Colors.transparent),
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+                    });
+                  },
+                  icon: const Icon(Icons.chevron_left, size: 20),
+                ),
+                Text(
+                  DateFormat('MMMM yyyy').format(_focusedMonth),
+                  style: const TextStyle(
+                    color: AppColors.primaryText,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 8),
-                const Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    _DotLegend(color: AppColors.push, label: 'Push'),
-                    _DotLegend(color: AppColors.pull, label: 'Pull'),
-                    _DotLegend(color: AppColors.legs, label: 'Legs'),
-                    _DotLegend(color: AppColors.partialAmber, label: 'Partial'),
-                    _DotLegend(color: AppColors.restGrey, label: 'Rest'),
-                  ],
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() {
+                      _focusedMonth = DateTime(
+                        _focusedMonth.year,
+                        _focusedMonth.month + 1,
+                      );
+                    });
+                  },
+                  icon: const Icon(Icons.chevron_right, size: 20),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 4),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _WeekdayHeader('Mon'),
+                _WeekdayHeader('Tue'),
+                _WeekdayHeader('Wed'),
+                _WeekdayHeader('Thu'),
+                _WeekdayHeader('Fri'),
+                _WeekdayHeader('Sat'),
+                _WeekdayHeader('Sun'),
+              ],
+            ),
+            const SizedBox(height: 4),
+            AnimatedSwitcher(
+              duration: AppMotion.effective(context, AppMotion.smallTransition),
+              child: GridView.builder(
+                key: ValueKey('${_focusedMonth.year}_${_focusedMonth.month}'),
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: leadingBlanks + daysInMonth,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 7,
+                  mainAxisSpacing: 3,
+                  crossAxisSpacing: 4,
+                  childAspectRatio: 1.2,
+                ),
+                itemBuilder: (context, idx) {
+                  if (idx < leadingBlanks) return const SizedBox.shrink();
+                  final day = idx - leadingBlanks + 1;
+                  final date = DateTime(
+                    _focusedMonth.year,
+                    _focusedMonth.month,
+                    day,
+                  );
+                  final ymd = AnalyticsRepository.formatYmd(date);
+                  final s = byDate[ymd];
+                  final isSelected = ymd == selectedYmd;
+
+                  Color? dotColor;
+                  if (s != null) {
+                    if (s.status == SessionStatus.partial ||
+                        s.status == SessionStatus.inProgress) {
+                      dotColor = AppColors.partialAmber;
+                    } else {
+                      dotColor = AppColors.forCategory(
+                        s.template?.category ?? WorkoutCategory.rest,
+                      );
+                    }
+                  } else if (date.weekday == DateTime.sunday) {
+                    dotColor = AppColors.restGrey;
+                  }
+
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedDate = date),
+                    child: AnimatedContainer(
+                      duration: AppMotion.effective(
+                        context,
+                        AppMotion.smallTransition,
+                      ),
+                      curve: AppMotion.easeOut,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.primaryOrange
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '$day',
+                            style: TextStyle(
+                              color: isSelected
+                                  ? Colors.white
+                                  : (s != null
+                                        ? AppColors.primaryText
+                                        : AppColors.secondaryText),
+                              fontSize: 12,
+                              fontWeight: isSelected || s != null
+                                  ? FontWeight.w700
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? Colors.white.withValues(alpha: 0.9)
+                                  : (dotColor ?? Colors.transparent),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                _DotLegend(color: AppColors.push, label: 'Push'),
+                _DotLegend(color: AppColors.pull, label: 'Pull'),
+                _DotLegend(color: AppColors.legs, label: 'Legs'),
+                _DotLegend(color: AppColors.partialAmber, label: 'Partial'),
+                _DotLegend(color: AppColors.restGrey, label: 'Rest'),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
