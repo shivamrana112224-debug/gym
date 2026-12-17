@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
@@ -299,6 +300,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         builder: (_) => const ManagePlansScreen(),
                       ),
                     ),
+                  ),
+                  const Divider(height: 1, color: AppColors.border),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.storage_rounded,
+                      color: AppColors.primaryOrange,
+                    ),
+                    title: const Text('Backup Database File (.db)'),
+                    subtitle: const Text(
+                      'Export ppl_tracker.db before uninstalling or switching phones',
+                      style: TextStyle(
+                        color: AppColors.secondaryText,
+                        fontSize: 12,
+                      ),
+                    ),
+                    onTap: _busy ? null : _exportRawDb,
+                  ),
+                  const Divider(height: 1, color: AppColors.border),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.restore_page_outlined,
+                      color: AppColors.success,
+                    ),
+                    title: const Text('Replace Database from Backup (.db)'),
+                    subtitle: const Text(
+                      'Upload a saved ppl_tracker.db to restore all data after reinstall',
+                      style: TextStyle(
+                        color: AppColors.secondaryText,
+                        fontSize: 12,
+                      ),
+                    ),
+                    onTap: _busy ? null : _replaceRawDb,
                   ),
                   const Divider(height: 1, color: AppColors.border),
                   ListTile(
@@ -812,6 +845,110 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Restore failed: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportRawDb() async {
+    setState(() => _busy = true);
+    try {
+      final bytes = await ref
+          .read(databaseHelperProvider)
+          .exportRawDatabaseBytes();
+      final fileName =
+          'ppl_tracker_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.db';
+
+      final savedPath = await FilePicker.platform.saveFile(
+        dialogTitle: 'Save SQLite Database Backup (.db)',
+        fileName: fileName,
+        type: FileType.any,
+        bytes: bytes,
+      );
+
+      final dir = await getApplicationDocumentsDirectory();
+      final localCopy = File(p.join(dir.path, fileName));
+      await localCopy.writeAsBytes(bytes, flush: true);
+
+      if (!mounted) return;
+      if (savedPath == null) {
+        await Share.shareXFiles([
+          XFile(localCopy.path),
+        ], text: 'PPL Tracker SQLite Database Backup');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Database backup saved: $savedPath')),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Database backup failed: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _replaceRawDb() async {
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+      final pf = picked.files.single;
+      Uint8List? bytes = pf.bytes;
+      if (bytes == null && pf.path != null) {
+        bytes = await File(pf.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty) return;
+
+      if (!mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.cardBackground,
+          title: const Text('Replace Database?'),
+          content: Text(
+            'Replace the current local database with "${pf.name}"? A safety copy is kept during validation, and all current workout, nutrition, and body records will be replaced if valid.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primaryOrange,
+              ),
+              child: const Text('Replace DB'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+
+      await ref.read(databaseHelperProvider).replaceDatabaseWithBytes(bytes);
+      ref.read(workoutDataVersionProvider.notifier).state++;
+      ref.read(planDataVersionProvider.notifier).state++;
+      ref.read(nutritionDataVersionProvider.notifier).state++;
+      ref.read(bodyDataVersionProvider.notifier).state++;
+      ref.read(physiqueDataVersionProvider.notifier).state++;
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Database restored successfully! All data reloaded.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Database replace failed: $e')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

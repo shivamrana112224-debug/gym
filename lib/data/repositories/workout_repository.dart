@@ -260,27 +260,46 @@ class WorkoutRepository {
     );
   }
 
-  Future<DropSetEntry> saveDropSet(DropSetEntry entry) async {
+  Future<DropSetEntry> saveDropSet(
+    DropSetEntry entry, {
+    bool allowAnyExercise = false,
+  }) async {
     final db = await _db;
     final now = DateTime.now().toIso8601String();
 
-    // Enforce drop-set eligibility at repository level as well.
-    final eligibleRows = await db.rawQuery(
-      '''
-      SELECT e.drop_set_eligible
-      FROM session_exercises se
-      INNER JOIN exercises e ON e.id = se.exercise_id
-      WHERE se.id = ?
-      LIMIT 1
-    ''',
-      [entry.sessionExerciseId],
-    );
-    if (eligibleRows.isEmpty ||
-        (eligibleRows.first['drop_set_eligible'] as int? ?? 0) != 1) {
-      throw StateError('Drop sets are not allowed for this exercise.');
+    if (!allowAnyExercise) {
+      // Enforce drop-set eligibility when requested.
+      final eligibleRows = await db.rawQuery(
+        '''
+        SELECT e.drop_set_eligible
+        FROM session_exercises se
+        INNER JOIN exercises e ON e.id = se.exercise_id
+        WHERE se.id = ?
+        LIMIT 1
+      ''',
+        [entry.sessionExerciseId],
+      );
+      if (eligibleRows.isEmpty ||
+          (eligibleRows.first['drop_set_eligible'] as int? ?? 0) != 1) {
+        throw StateError('Drop sets are not allowed for this exercise.');
+      }
     }
 
-    if (entry.id == null) {
+    int? targetId = entry.id;
+    if (targetId == null) {
+      final existing = await db.query(
+        'drop_sets',
+        columns: ['id'],
+        where: 'session_exercise_id = ? AND stage_number = ?',
+        whereArgs: [entry.sessionExerciseId, entry.stageNumber],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        targetId = existing.first['id'] as int;
+      }
+    }
+
+    if (targetId == null) {
       final id = await db.insert('drop_sets', {
         'session_exercise_id': entry.sessionExerciseId,
         'stage_number': entry.stageNumber,
@@ -302,9 +321,9 @@ class WorkoutRepository {
           'updated_at': now,
         },
         where: 'id = ?',
-        whereArgs: [entry.id],
+        whereArgs: [targetId],
       );
-      return entry.copyWith(updatedAt: now);
+      return entry.copyWith(id: targetId, updatedAt: now);
     }
   }
 

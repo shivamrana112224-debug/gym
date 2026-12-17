@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -868,6 +870,102 @@ class DatabaseHelper {
       'value': value,
       'updated_at': DateTime.now().toIso8601String(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<String> getDatabasePath() async {
+    if (customDbPath != null) return customDbPath!;
+    final dir = await getApplicationSupportDirectory();
+    return p.join(dir.path, dbFileName);
+  }
+
+  /// Flushes WAL into the main SQLite file and returns a consistent `.db` copy.
+  Future<Uint8List> exportRawDatabaseBytes() async {
+    final db = await database;
+    try {
+      await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch (_) {}
+    final dbPath = await getDatabasePath();
+    await close();
+    final bytes = await File(dbPath).readAsBytes();
+    await database;
+    return bytes;
+  }
+
+  /// Validates an uploaded `.db` file, backs up the current database to a
+  /// temporary safety file, replaces `ppl_tracker.db`, and rolls back on error.
+  Future<void> replaceDatabaseWithBytes(Uint8List newBytes) async {
+    if (newBytes.length < 100 ||
+        String.fromCharCodes(newBytes.take(15)) != 'SQLite format 3') {
+      throw const FormatException(
+        'Selected file is not a valid SQLite database.',
+      );
+    }
+
+    final factory = customFactory ?? databaseFactory;
+    final dbPath = await getDatabasePath();
+    final tmpDir = Directory.systemTemp;
+    final validatePath = p.join(
+      tmpDir.path,
+      'ppl_validate_${DateTime.now().millisecondsSinceEpoch}.db',
+    );
+    final validateFile = File(validatePath);
+    await validateFile.writeAsBytes(newBytes, flush: true);
+
+    Database? checkDb;
+    try {
+      checkDb = await factory.openDatabase(
+        validatePath,
+        options: OpenDatabaseOptions(readOnly: true),
+      );
+      final integrity = await checkDb.rawQuery('PRAGMA integrity_check');
+      final ok =
+          integrity.isNotEmpty &&
+          integrity.first.values.first.toString().toLowerCase() == 'ok';
+      if (!ok) {
+        throw const FormatException('Database integrity check failed.');
+      }
+      final tables = await checkDb.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('exercises','workout_sessions')",
+      );
+      if (tables.length < 2) {
+        throw const FormatException(
+          'Database is missing required PPL Tracker tables.',
+        );
+      }
+    } finally {
+      await checkDb?.close();
+      if (await validateFile.exists()) {
+        await validateFile.delete();
+      }
+    }
+
+    final safetyPath = '$dbPath.safety_bak';
+    final dbFile = File(dbPath);
+    await close();
+    if (await dbFile.exists()) {
+      await dbFile.copy(safetyPath);
+    }
+
+    try {
+      for (final sidecar in ['$dbPath-wal', '$dbPath-shm']) {
+        final f = File(sidecar);
+        if (await f.exists()) await f.delete();
+      }
+      await dbFile.parent.create(recursive: true);
+      await dbFile.writeAsBytes(newBytes, flush: true);
+      await database; // Re-open & run any needed migrations
+      final safetyFile = File(safetyPath);
+      if (await safetyFile.exists()) await safetyFile.delete();
+    } catch (e) {
+      await close();
+      final safetyFile = File(safetyPath);
+      if (await safetyFile.exists()) {
+        await safetyFile.copy(dbPath);
+        await safetyFile.delete();
+      }
+      await database;
+      rethrow;
+    }
   }
 
   Future<void> close() async {

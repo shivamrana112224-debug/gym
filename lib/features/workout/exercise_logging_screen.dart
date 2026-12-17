@@ -322,6 +322,7 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
             createdAt: DateTime.now().toIso8601String(),
             updatedAt: DateTime.now().toIso8601String(),
           ),
+          allowAnyExercise: true,
         );
         _dropSets = [created];
       }
@@ -343,6 +344,7 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
         createdAt: DateTime.now().toIso8601String(),
         updatedAt: DateTime.now().toIso8601String(),
       ),
+      allowAnyExercise: true,
     );
     _dropSets.add(created);
     ref.read(workoutDataVersionProvider.notifier).state++;
@@ -643,18 +645,30 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                         child: _DropSetRow(
                           entry: ds,
                           onChanged: (updated) async {
-                            _dropSets[i] = await ref
+                            _dropSets[i] = updated;
+                            final saved = await ref
                                 .read(workoutRepositoryProvider)
-                                .saveDropSet(updated);
+                                .saveDropSet(updated, allowAnyExercise: true);
+                            _dropSets[i] = _dropSets[i].copyWith(
+                              id: saved.id,
+                              createdAt: saved.createdAt,
+                              updatedAt: saved.updatedAt,
+                            );
                           },
                           onToggleDone: (done) async {
                             if (done && hapticsEnabled) {
                               await HapticFeedback.lightImpact();
                             }
+                            final current = _dropSets[i].copyWith(
+                              isCompleted: done,
+                            );
+                            setState(() => _dropSets[i] = current);
                             final saved = await ref
                                 .read(workoutRepositoryProvider)
-                                .saveDropSet(ds.copyWith(isCompleted: done));
-                            setState(() => _dropSets[i] = saved);
+                                .saveDropSet(current, allowAnyExercise: true);
+                            if (mounted) {
+                              setState(() => _dropSets[i] = saved);
+                            }
                             ref
                                 .read(workoutDataVersionProvider.notifier)
                                 .state++;
@@ -1099,12 +1113,17 @@ class _DropSetRow extends StatefulWidget {
 class _DropSetRowState extends State<_DropSetRow> {
   late TextEditingController _weightCtrl;
   late TextEditingController _repsCtrl;
+  final FocusNode _weightFocus = FocusNode();
+  final FocusNode _repsFocus = FocusNode();
+
+  static String _fmtWeight(double w) =>
+      w == w.roundToDouble() ? w.toInt().toString() : w.toString();
 
   @override
   void initState() {
     super.initState();
     _weightCtrl = TextEditingController(
-      text: widget.entry.weight != null ? '${widget.entry.weight}' : '',
+      text: widget.entry.weight != null ? _fmtWeight(widget.entry.weight!) : '',
     );
     _repsCtrl = TextEditingController(
       text: widget.entry.reps != null ? '${widget.entry.reps}' : '',
@@ -1112,9 +1131,30 @@ class _DropSetRowState extends State<_DropSetRow> {
   }
 
   @override
+  void didUpdateWidget(covariant _DropSetRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final newW = widget.entry.weight != null
+        ? _fmtWeight(widget.entry.weight!)
+        : '';
+    final newR = widget.entry.reps != null ? '${widget.entry.reps}' : '';
+    if (!_weightFocus.hasFocus &&
+        oldWidget.entry.weight != widget.entry.weight &&
+        _weightCtrl.text != newW) {
+      _weightCtrl.text = newW;
+    }
+    if (!_repsFocus.hasFocus &&
+        oldWidget.entry.reps != widget.entry.reps &&
+        _repsCtrl.text != newR) {
+      _repsCtrl.text = newR;
+    }
+  }
+
+  @override
   void dispose() {
     _weightCtrl.dispose();
     _repsCtrl.dispose();
+    _weightFocus.dispose();
+    _repsFocus.dispose();
     super.dispose();
   }
 
@@ -1136,6 +1176,7 @@ class _DropSetRowState extends State<_DropSetRow> {
         Expanded(
           child: TextField(
             controller: _weightCtrl,
+            focusNode: _weightFocus,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'^\d*[.,]?\d*')),
@@ -1152,9 +1193,19 @@ class _DropSetRowState extends State<_DropSetRow> {
               contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             ),
             onChanged: (v) {
+              final e = widget.entry;
               widget.onChanged(
-                widget.entry.copyWith(
-                  weight: double.tryParse(v.replaceAll(',', '.')),
+                DropSetEntry(
+                  id: e.id,
+                  sessionExerciseId: e.sessionExerciseId,
+                  stageNumber: e.stageNumber,
+                  weight: v.trim().isEmpty
+                      ? null
+                      : double.tryParse(v.replaceAll(',', '.')),
+                  reps: e.reps,
+                  isCompleted: e.isCompleted,
+                  createdAt: e.createdAt,
+                  updatedAt: e.updatedAt,
                 ),
               );
             },
@@ -1164,6 +1215,7 @@ class _DropSetRowState extends State<_DropSetRow> {
         Expanded(
           child: TextField(
             controller: _repsCtrl,
+            focusNode: _repsFocus,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             textAlign: TextAlign.center,
@@ -1178,8 +1230,18 @@ class _DropSetRowState extends State<_DropSetRow> {
               contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             ),
             onChanged: (v) {
+              final e = widget.entry;
               widget.onChanged(
-                widget.entry.copyWith(reps: int.tryParse(v.trim())),
+                DropSetEntry(
+                  id: e.id,
+                  sessionExerciseId: e.sessionExerciseId,
+                  stageNumber: e.stageNumber,
+                  weight: e.weight,
+                  reps: v.trim().isEmpty ? null : int.tryParse(v.trim()),
+                  isCompleted: e.isCompleted,
+                  createdAt: e.createdAt,
+                  updatedAt: e.updatedAt,
+                ),
               );
             },
           ),

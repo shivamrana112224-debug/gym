@@ -462,6 +462,75 @@ void main() {
       expect(pdfBytes.length, greaterThan(500));
       expect(xlsxBytes.length, greaterThan(500));
       expect(zipBytes.length, greaterThan(50));
+
+      // 6. Drop-set upsert on any exercise + Raw .db backup & replace
+      final benchSe = s1.exercises.first;
+      final d1 = await workoutRepo.saveDropSet(
+        DropSetEntry(
+          sessionExerciseId: benchSe.id!,
+          stageNumber: 1,
+          weight: 40,
+          reps: 10,
+          isCompleted: false,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        allowAnyExercise: true,
+      );
+      expect(d1.id, isNotNull);
+
+      // Upsert same stage_number with id: null (simulates fast typing before id sync)
+      final d1Updated = await workoutRepo.saveDropSet(
+        DropSetEntry(
+          sessionExerciseId: benchSe.id!,
+          stageNumber: 1,
+          weight: 42.5,
+          reps: 12,
+          isCompleted: true,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        allowAnyExercise: true,
+      );
+      expect(d1Updated.id, d1.id);
+      expect(d1Updated.weight, 42.5);
+      expect(d1Updated.reps, 12);
+
+      // Raw .db export & replace using a temporary file DB
+      final tmpDbDir = await Directory.systemTemp.createTemp('ppl_rawdb_test_');
+      addTearDown(() async {
+        if (await tmpDbDir.exists()) {
+          await tmpDbDir.delete(recursive: true);
+        }
+      });
+      final fileHelper = DatabaseHelper(
+        customDbPath: '${tmpDbDir.path}/ppl_tracker.db',
+        customFactory: databaseFactoryFfi,
+      );
+      final fileWorkoutRepo = WorkoutRepository(fileHelper);
+      final fs = await fileWorkoutRepo.startOrResumeSession(
+        templateId: 1,
+        workoutDate: '2026-12-17',
+      );
+      await fileWorkoutRepo.updateSet(
+        fs.exercises.first.sets.first.copyWith(
+          weight: 75,
+          reps: 8,
+          isCompleted: true,
+        ),
+      );
+      final dbBytes = await fileHelper.exportRawDatabaseBytes();
+      expect(String.fromCharCodes(dbBytes.take(15)), 'SQLite format 3');
+
+      // Delete session, then restore from raw .db bytes
+      await fileWorkoutRepo.deleteSession(fs.id!);
+      expect((await fileWorkoutRepo.getAllSessions()), isEmpty);
+
+      await fileHelper.replaceDatabaseWithBytes(dbBytes);
+      final restoredSessions = await fileWorkoutRepo.getAllSessions();
+      expect(restoredSessions.length, 1);
+      expect(restoredSessions.first.exercises.first.sets.first.weight, 75);
+      await fileHelper.close();
     },
   );
 }
