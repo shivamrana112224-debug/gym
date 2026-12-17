@@ -10,6 +10,7 @@ import '../../core/widgets/session_status_chip.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/workout_session.dart';
 import '../../data/repositories/analytics_repository.dart';
+import '../settings/settings_screen.dart';
 import 'session_detail_screen.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
@@ -28,6 +29,62 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     DateTime.now().day,
   );
   int? _expandedSessionId;
+  String _sessionsFilter = 'all_time';
+
+  int _computeStreakDays(List<WorkoutSession> genuineSessions) {
+    if (genuineSessions.isEmpty) return 0;
+    final loggedDates = genuineSessions.map((s) => s.workoutDate).toSet();
+    final now = DateTime.now();
+    var cursor = DateTime(now.year, now.month, now.day);
+    // If today isn't logged yet, allow streak starting from yesterday.
+    if (!loggedDates.contains(AnalyticsRepository.formatYmd(cursor)) &&
+        cursor.weekday != DateTime.sunday) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    int streak = 0;
+    for (int i = 0; i < 365; i++) {
+      final ymd = AnalyticsRepository.formatYmd(cursor);
+      if (loggedDates.contains(ymd)) {
+        streak++;
+      } else if (cursor.weekday == DateTime.sunday) {
+        // Sunday is scheduled rest; don't break streak if skipped.
+      } else {
+        break;
+      }
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
+  List<WorkoutSession> _applySessionsFilter(List<WorkoutSession> sessions) {
+    final now = DateTime.now();
+    switch (_sessionsFilter) {
+      case 'last_4_weeks':
+        final cutoff = AnalyticsRepository.formatYmd(
+          now.subtract(const Duration(days: 28)),
+        );
+        return sessions
+            .where((s) => s.workoutDate.compareTo(cutoff) >= 0)
+            .toList();
+      case 'this_month':
+        final prefix = DateFormat('yyyy-MM').format(now);
+        return sessions.where((s) => s.workoutDate.startsWith(prefix)).toList();
+      case 'completed':
+        return sessions
+            .where((s) => s.status == SessionStatus.completed)
+            .toList();
+      case 'in_progress':
+        return sessions
+            .where(
+              (s) =>
+                  s.status == SessionStatus.inProgress ||
+                  s.status == SessionStatus.partial,
+            )
+            .toList();
+      default:
+        return sessions;
+    }
+  }
 
   List<WorkoutSession> _genuineHistorySessions(
     List<WorkoutSession> allSessions,
@@ -86,39 +143,26 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           ],
                         ),
                       ),
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.secondaryBackground,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppColors.primaryOrange.withValues(
-                              alpha: 0.45,
+                      _historyHeaderIcon(
+                        tooltip: 'Progress Analytics',
+                        icon: Icons.bar_chart_rounded,
+                        iconColor: AppColors.primaryOrange,
+                        onTap: () {
+                          ref.read(bottomTabIndexProvider.notifier).state = 3;
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _historyHeaderIcon(
+                        tooltip: 'Settings',
+                        icon: Icons.settings_outlined,
+                        iconColor: AppColors.primaryText,
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const SettingsScreen(),
                             ),
-                          ),
-                        ),
-                        child: IconButton(
-                          tooltip: 'Jump to Today',
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(
-                            Icons.calendar_month_outlined,
-                            color: AppColors.primaryOrange,
-                            size: 20,
-                          ),
-                          onPressed: () {
-                            final now = DateTime.now();
-                            setState(() {
-                              _focusedMonth = DateTime(now.year, now.month);
-                              _selectedDate = DateTime(
-                                now.year,
-                                now.month,
-                                now.day,
-                              );
-                              _showCalendar = true;
-                            });
-                          },
-                        ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -174,6 +218,31 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _historyHeaderIcon({
+    required String tooltip,
+    required IconData icon,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppColors.cardBackground,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border, width: 0.85),
+          ),
+          child: Icon(icon, color: iconColor, size: 20),
         ),
       ),
     );
@@ -360,8 +429,30 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   List<Widget> _buildRecordsBelowCalendar(
     WorkoutSession? selectedSession,
     List<WorkoutSession> recentSessions,
+    int streakDays,
+    int totalWorkouts,
   ) {
     return [
+      Row(
+        children: [
+          Expanded(
+            child: _HistoryStatTile(
+              icon: Icons.local_fire_department_rounded,
+              value: '$streakDays Day',
+              label: 'Streak',
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _HistoryStatTile(
+              icon: Icons.bar_chart_rounded,
+              value: '$totalWorkouts',
+              label: 'Workouts',
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
       Text(
         DateFormat('EEE, MMM d, yyyy').format(_selectedDate),
         style: const TextStyle(
@@ -442,8 +533,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
             TextButton(
               onPressed: () => setState(() => _showCalendar = false),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-              child: const Text('See All', style: TextStyle(fontSize: 12)),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: AppColors.primaryOrange,
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('See All', style: TextStyle(fontSize: 12.5)),
+                  SizedBox(width: 3),
+                  Icon(Icons.arrow_forward_rounded, size: 13),
+                ],
+              ),
             ),
           ],
         ),
@@ -484,6 +585,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final selectedYmd = AnalyticsRepository.formatYmd(_selectedDate);
     final selectedSession = byDate[selectedYmd];
     final recentSessions = genuineSessions.take(5).toList();
+    final streakDays = _computeStreakDays(genuineSessions);
+    final totalWorkouts = genuineSessions.length;
     final screenHeight = MediaQuery.of(context).size.height;
 
     // On larger screens keep the calendar pinned and scroll records below;
@@ -502,6 +605,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               children: _buildRecordsBelowCalendar(
                 selectedSession,
                 recentSessions,
+                streakDays,
+                totalWorkouts,
               ),
             ),
           ),
@@ -522,6 +627,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             children: _buildRecordsBelowCalendar(
               selectedSession,
               recentSessions,
+              streakDays,
+              totalWorkouts,
             ),
           ),
         ),
@@ -530,33 +637,298 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 
   Widget _buildSessionsListView(List<WorkoutSession> sessions) {
-    if (sessions.isEmpty) {
-      return const Center(
-        child: Text(
-          'No workouts logged yet.\nStart today\'s workout from the Today tab.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: AppColors.secondaryText, fontSize: 13),
-        ),
-      );
-    }
+    final filtered = _applySessionsFilter(sessions);
+    final totalCount = filtered.length;
+    final completedCount = filtered
+        .where((s) => s.status == SessionStatus.completed)
+        .length;
+    final completionPct = totalCount > 0
+        ? ((completedCount / totalCount) * 100).round()
+        : 0;
 
-    return ListView.separated(
+    return ListView.builder(
       key: const PageStorageKey<String>('history_sessions_scroll'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-      itemCount: sessions.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemCount: filtered.isEmpty ? 2 : filtered.length + 1,
       itemBuilder: (context, index) {
-        final s = sessions[index];
-        return _WorkoutHistoryCard(
-          session: s,
-          isExpanded: _expandedSessionId == s.id,
-          onToggleExpand: () {
-            setState(() {
-              _expandedSessionId = _expandedSessionId == s.id ? null : s.id;
-            });
-          },
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _SessionsSummaryStat(
+                      icon: Icons.fitness_center_rounded,
+                      value: '$totalCount',
+                      label: 'Total Sessions',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _SessionsSummaryStat(
+                      icon: Icons.emoji_events_rounded,
+                      value: '$completedCount',
+                      label: 'Completed',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _SessionsSummaryStat(
+                      icon: Icons.trending_up_rounded,
+                      value: '$completionPct%',
+                      label: 'Completion',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'All Sessions',
+                    style: TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border, width: 0.8),
+                    ),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _sessionsFilter,
+                        isDense: true,
+                        dropdownColor: AppColors.cardBackground,
+                        style: const TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 16,
+                          color: AppColors.secondaryText,
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'all_time',
+                            child: Text('All Time'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'last_4_weeks',
+                            child: Text('Last 4 Weeks'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'this_month',
+                            child: Text('This Month'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'completed',
+                            child: Text('Completed'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'in_progress',
+                            child: Text('In Progress'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _sessionsFilter = v);
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+          );
+        }
+
+        if (filtered.isEmpty) {
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
+            decoration: BoxDecoration(
+              color: AppColors.cardBackground,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border, width: 0.8),
+            ),
+            child: const Column(
+              children: [
+                Icon(
+                  Icons.fitness_center_rounded,
+                  size: 32,
+                  color: AppColors.mutedText,
+                ),
+                SizedBox(height: 10),
+                Text(
+                  'No workouts found',
+                  style: TextStyle(
+                    color: AppColors.primaryText,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Start today\'s workout from the Today tab or change the filter above.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.secondaryText,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        final s = filtered[index - 1];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _WorkoutHistoryCard(
+            session: s,
+            isExpanded: _expandedSessionId == s.id,
+            onToggleExpand: () {
+              setState(() {
+                _expandedSessionId = _expandedSessionId == s.id ? null : s.id;
+              });
+            },
+          ),
         );
       },
+    );
+  }
+}
+
+class _HistoryStatTile extends StatelessWidget {
+  const _HistoryStatTile({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border, width: 0.8),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.primaryOrange.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: AppColors.primaryOrange),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.primaryText,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.secondaryText,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SessionsSummaryStat extends StatelessWidget {
+  const _SessionsSummaryStat({
+    required this.icon,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border, width: 0.8),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: AppColors.primaryOrange.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, size: 16, color: AppColors.primaryOrange),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(
+              color: AppColors.primaryText,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              height: 1.05,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.secondaryText,
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -620,10 +992,22 @@ class _WorkoutHistoryCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${session.workoutDate} • ${session.totalCompletedSets}/${session.totalPrescribedSets} sets • ${session.totalVolume.round()} kg',
+                          () {
+                            final parsed = DateTime.tryParse(
+                              session.workoutDate,
+                            );
+                            final dateStr = parsed != null
+                                ? DateFormat('EEE, MMM d, yyyy').format(parsed)
+                                : session.workoutDate;
+                            final volStr = NumberFormat(
+                              '#,###',
+                            ).format(session.totalVolume.round());
+                            return '$dateStr\n${session.totalCompletedSets}/${session.totalPrescribedSets} sets · $volStr kg';
+                          }(),
                           style: const TextStyle(
                             color: AppColors.secondaryText,
                             fontSize: 12,
+                            height: 1.35,
                           ),
                         ),
                       ],

@@ -8,6 +8,7 @@ class SessionStatusChip extends StatelessWidget {
     super.key,
     required this.label,
     required this.color,
+    this.icon,
   });
 
   factory SessionStatusChip.fromSession({
@@ -19,6 +20,7 @@ class SessionStatusChip extends StatelessWidget {
       return const SessionStatusChip(
         label: 'Completed',
         color: AppColors.success,
+        icon: Icons.check_rounded,
       );
     }
     if (status == SessionStatus.partial) {
@@ -41,6 +43,7 @@ class SessionStatusChip extends StatelessWidget {
 
   final String label;
   final Color color;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -48,16 +51,25 @@ class SessionStatusChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.8),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.35), width: 0.8),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
