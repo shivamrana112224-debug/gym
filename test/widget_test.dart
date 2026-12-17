@@ -74,7 +74,7 @@ void main() {
 
     await tester.tap(find.text('Plan'));
     await pumpRealAsync(tester);
-    expect(find.textContaining('6-Day PPL Plan'), findsOneWidget);
+    expect(find.text('My Workout Plan'), findsOneWidget);
   });
 
   testWidgets('Sunday displays dedicated rest day screen', (tester) async {
