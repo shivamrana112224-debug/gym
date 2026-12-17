@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:ppl_tracker/core/database/database_helper.dart';
 import 'package:ppl_tracker/data/models/enums.dart';
+import 'package:ppl_tracker/data/models/nutrition_models.dart';
 import 'package:ppl_tracker/data/models/physique_models.dart';
 import 'package:ppl_tracker/data/models/workout_session.dart';
 import 'package:ppl_tracker/data/repositories/analytics_repository.dart';
@@ -596,6 +597,177 @@ void main() {
       expect(sym.first.absDiffCm, closeTo(0.5, 0.001));
       // 0.5 / 36.25 * 100 = 1.3793...%
       expect(sym.first.pctDiff, closeTo(1.379, 0.01));
+      await dbHelper.close();
+    },
+  );
+
+  test(
+    'Complete .pplbackup archive round-trip restores workouts, nutrition, body, photos & videos and rejects corruption',
+    () async {
+      final tmpRoot = await Directory.systemTemp.createTemp('ppl_full_bak_');
+      addTearDown(() async {
+        if (await tmpRoot.exists()) await tmpRoot.delete(recursive: true);
+      });
+
+      final dbHelper = DatabaseHelper(
+        customDbPath: '${tmpRoot.path}/ppl_tracker.db',
+        customFactory: databaseFactoryFfi,
+      );
+      final workoutRepo = WorkoutRepository(dbHelper);
+      final nutritionRepo = NutritionRepository(dbHelper);
+      final bodyRepo = BodyProgressRepository(dbHelper);
+      final physiqueRepo = PhysiqueRepository(
+        dbHelper,
+        customBaseDirPath: '${tmpRoot.path}/app_docs',
+      );
+      final backupRepo = BackupRepository(dbHelper, workoutRepo);
+
+      // 1. Workout with set
+      final session = await workoutRepo.startOrResumeSession(
+        templateId: 1,
+        workoutDate: '2026-12-17',
+      );
+      await workoutRepo.updateSet(
+        session.exercises.first.sets.first.copyWith(
+          weight: 80,
+          reps: 8,
+          isCompleted: true,
+        ),
+      );
+
+      // 2. Nutrition & water
+      await nutritionRepo.saveManualDailyMacros(
+        date: '2026-12-17',
+        protein: 125,
+        carbs: 318,
+        fats: 70,
+      );
+      await nutritionRepo.addWater('2026-12-17', 2500);
+
+      // 3. Body weight & L/R measurements
+      final nowIso = DateTime.now().toIso8601String();
+      await bodyRepo.saveWeightLog(
+        BodyWeightLog(
+          logDate: '2026-12-17',
+          weightKg: 72.5,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        ),
+      );
+      await bodyRepo.saveBatchMeasurementRecords([
+        BodyMeasurementRecord(
+          partKey: 'left_biceps',
+          side: 'left',
+          valueCm: 36.0,
+          condition: 'relaxed',
+          recordedAt: '2026-12-17T10:00:00',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        ),
+      ]);
+
+      // 4. Physique photo & video
+      final entry = await physiqueRepo.saveEntry(
+        PhysiqueEntry(
+          entryDate: '2026-12-17',
+          weekStartDate: '2026-12-14',
+          measurementUnit: MeasurementUnit.cm,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        ),
+      );
+      final sampleImg = img.Image(width: 60, height: 60);
+      final srcPhoto = File('${tmpRoot.path}/src_photo.jpg');
+      await srcPhoto.writeAsBytes(img.encodeJpg(sampleImg));
+      final srcVideo = File('${tmpRoot.path}/src_video.mp4');
+      await srcVideo.writeAsBytes(List<int>.generate(128, (i) => i % 256));
+
+      await physiqueRepo.addPhoto(
+        entryId: entry.id!,
+        sourceFile: srcPhoto,
+        poseType: PhysiquePoseType.front,
+      );
+      await physiqueRepo.addVideo(
+        entryId: entry.id!,
+        sourceFile: srcVideo,
+        poseType: PhysiquePoseType.other,
+        durationSeconds: 12,
+      );
+
+      // 5. Export .pplbackup
+      final backupFile = File('${tmpRoot.path}/Fitness_Backup_test.pplbackup');
+      await backupRepo.exportCompleteBackup(
+        physiqueRepo: physiqueRepo,
+        outputFile: backupFile,
+      );
+      final info = await backupRepo.inspectBackupFile(backupFile);
+      expect(info.isValid, isTrue);
+      expect(info.format, 'pplbackup');
+      expect(info.photoCount, 1);
+      expect(info.videoCount, 1);
+
+      // 6. Wipe local data
+      await workoutRepo.deleteSession(session.id!);
+      await physiqueRepo.deleteAllPhysiqueData();
+      expect((await workoutRepo.getAllSessions()), isEmpty);
+      expect((await physiqueRepo.getAllEntries()), isEmpty);
+
+      // 7. Restore from .pplbackup
+      final restoreRes = await backupRepo.restoreCompleteBackup(
+        backupFile: backupFile,
+        physiqueRepo: physiqueRepo,
+      );
+      expect(restoreRes.restoredPhotos, 1);
+      expect(restoreRes.restoredVideos, 1);
+
+      final restoredSessions = await workoutRepo.getAllSessions();
+      expect(restoredSessions.length, 1);
+      expect(restoredSessions.first.exercises.first.sets.first.weight, 80);
+
+      final restoredNutrition = await nutritionRepo.getDailySummary(
+        '2026-12-17',
+      );
+      expect(restoredNutrition.totalProtein, 125);
+      expect(restoredNutrition.totalWaterMl, 2500);
+
+      final restoredWeights = await bodyRepo.getAllWeightLogs();
+      expect(restoredWeights.first.weightKg, 72.5);
+
+      final restoredMeas = await bodyRepo.getAllMeasurementRecords();
+      expect(restoredMeas.first.valueCm, 36.0);
+
+      final restoredPhysique = await physiqueRepo.getAllEntries();
+      expect(restoredPhysique.length, 1);
+      expect(restoredPhysique.first.media.length, 2);
+      for (final m in restoredPhysique.first.media) {
+        final f = await physiqueRepo.resolveRelativeFile(m.localFilePath);
+        expect(await f.exists(), isTrue);
+      }
+
+      // 8. Reject corrupted archive without losing restored data
+      final corruptFile = File('${tmpRoot.path}/corrupt.pplbackup');
+      await corruptFile.writeAsBytes([
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+      ]);
+      final corruptInfo = await backupRepo.inspectBackupFile(corruptFile);
+      expect(corruptInfo.isValid, isFalse);
+
       await dbHelper.close();
     },
   );

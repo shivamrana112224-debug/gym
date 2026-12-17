@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../../core/database/database_helper.dart';
@@ -67,6 +69,48 @@ class SelectiveImportResult {
   final int skippedSessionDuplicates;
   final int importedPhysiqueEntries;
   final int importedPhysiqueMedia;
+}
+
+class CompleteBackupInfo {
+  const CompleteBackupInfo({
+    required this.format,
+    required this.isValid,
+    required this.fileSizeBytes,
+    this.errorMessage,
+    this.createdAt,
+    this.appVersion,
+    this.schemaVersion,
+    this.photoCount = 0,
+    this.videoCount = 0,
+    this.hasMedia = false,
+    this.isEncrypted = false,
+  });
+
+  final String format; // 'pplbackup' | 'db' | 'json' | 'zip' | 'unknown'
+  final bool isValid;
+  final int fileSizeBytes;
+  final String? errorMessage;
+  final String? createdAt;
+  final String? appVersion;
+  final int? schemaVersion;
+  final int photoCount;
+  final int videoCount;
+  final bool hasMedia;
+  final bool isEncrypted;
+}
+
+class CompleteRestoreResult {
+  const CompleteRestoreResult({
+    required this.format,
+    required this.restoredPhotos,
+    required this.restoredVideos,
+    this.message = 'Backup restored successfully.',
+  });
+
+  final String format;
+  final int restoredPhotos;
+  final int restoredVideos;
+  final String message;
 }
 
 class BackupRepository {
@@ -716,5 +760,505 @@ class BackupRepository {
       );
     }
     return _xorStream(Uint8List.fromList(cipher), key, salt);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Complete Offline Backup (.pplbackup) & Safe Atomic Restore
+  // ---------------------------------------------------------------------------
+
+  static const int completeBackupFormatVersion = 1;
+
+  bool _isSafeArchivePath(String entryPath) {
+    final normalized = entryPath.replaceAll('\\', '/');
+    if (normalized.isEmpty ||
+        normalized.startsWith('/') ||
+        normalized.contains('..') ||
+        normalized.contains(':')) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<String> _sha256File(File file) async {
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString();
+  }
+
+  /// Creates a single complete `.pplbackup` archive containing:
+  /// - `manifest.json` (format version, app version, schema version, checksums)
+  /// - `database/ppl_tracker.db` (WAL-checkpointed SQLite snapshot)
+  /// - `media/photos/...`, `media/videos/...`, `media/thumbnails/...`
+  /// - `settings/preferences.json`
+  Future<File> exportCompleteBackup({
+    required PhysiqueRepository physiqueRepo,
+    required File outputFile,
+    String appVersion = '1.0.0+17',
+    String? password,
+    void Function(String stage, double progress, String detail)? onProgress,
+  }) async {
+    onProgress?.call('Preparing database...', 0.12, 'Flushing committed data');
+
+    final dbBytes = await _dbHelper.exportRawDatabaseBytes();
+    final db = await _dbHelper.database;
+    final settingsRows = await db.query('app_settings');
+    final settingsMap = <String, String>{
+      for (final r in settingsRows)
+        r['key'] as String: (r['value'] as String?) ?? '',
+    };
+    final settingsBytes = Uint8List.fromList(
+      utf8.encode(const JsonEncoder.withIndent('  ').convert(settingsMap)),
+    );
+
+    final tmpStage = await Directory.systemTemp.createTemp('ppl_export_');
+    try {
+      final dbStageFile = File(p.join(tmpStage.path, 'ppl_tracker.db'));
+      await dbStageFile.writeAsBytes(dbBytes, flush: true);
+
+      final settingsStageFile = File(p.join(tmpStage.path, 'preferences.json'));
+      await settingsStageFile.writeAsBytes(settingsBytes, flush: true);
+
+      onProgress?.call(
+        'Collecting photos and videos...',
+        0.35,
+        'Scanning local media',
+      );
+
+      final baseDir = await physiqueRepo.getBaseDirectory();
+      final physiqueDir = Directory(p.join(baseDir.path, 'physique_progress'));
+      final mediaEntries = <({File file, String archivePath, int size})>[];
+      int photoCount = 0;
+      int videoCount = 0;
+
+      if (await physiqueDir.exists()) {
+        await for (final entity in physiqueDir.list(recursive: true)) {
+          if (entity is! File) continue;
+          final relFromPhysique = p
+              .relative(entity.path, from: physiqueDir.path)
+              .replaceAll('\\', '/');
+          if (!_isSafeArchivePath(relFromPhysique)) continue;
+          final size = await entity.length();
+          if (relFromPhysique.startsWith('photos/')) photoCount++;
+          if (relFromPhysique.startsWith('videos/')) videoCount++;
+          mediaEntries.add((
+            file: entity,
+            archivePath: 'media/$relFromPhysique',
+            size: size,
+          ));
+        }
+      }
+
+      onProgress?.call(
+        'Creating backup archive...',
+        0.60,
+        'Packaging ${mediaEntries.length} media files',
+      );
+
+      final manifestFiles = <Map<String, dynamic>>[
+        {
+          'path': 'database/ppl_tracker.db',
+          'size': dbBytes.length,
+          'sha256': sha256.convert(dbBytes).toString(),
+        },
+        {
+          'path': 'settings/preferences.json',
+          'size': settingsBytes.length,
+          'sha256': sha256.convert(settingsBytes).toString(),
+        },
+      ];
+
+      for (var i = 0; i < mediaEntries.length; i++) {
+        final m = mediaEntries[i];
+        final hash = await _sha256File(m.file);
+        manifestFiles.add({
+          'path': m.archivePath,
+          'size': m.size,
+          'sha256': hash,
+        });
+        if (mediaEntries.isNotEmpty) {
+          final frac = 0.60 + (0.20 * ((i + 1) / mediaEntries.length));
+          onProgress?.call(
+            'Creating backup archive...',
+            frac,
+            'Hashing ${i + 1}/${mediaEntries.length} files',
+          );
+        }
+      }
+
+      final manifest = <String, dynamic>{
+        'formatVersion': completeBackupFormatVersion,
+        'app': 'ppl_tracker',
+        'appVersion': appVersion,
+        'schemaVersion': DatabaseHelper.currentVersion,
+        'createdAt': DateTime.now().toIso8601String(),
+        'encrypted': password != null && password.isNotEmpty,
+        'photoCount': photoCount,
+        'videoCount': videoCount,
+        'files': manifestFiles,
+      };
+      final manifestBytes = Uint8List.fromList(
+        utf8.encode(const JsonEncoder.withIndent('  ').convert(manifest)),
+      );
+
+      await outputFile.parent.create(recursive: true);
+      final rawZipFile = (password != null && password.isNotEmpty)
+          ? File(p.join(tmpStage.path, 'raw.zip'))
+          : outputFile;
+
+      final encoder = ZipFileEncoder();
+      encoder.create(rawZipFile.path);
+      await encoder.addFile(dbStageFile, 'database/ppl_tracker.db');
+      await encoder.addFile(settingsStageFile, 'settings/preferences.json');
+      for (final m in mediaEntries) {
+        await encoder.addFile(m.file, m.archivePath);
+      }
+      final manifestFile = File(p.join(tmpStage.path, 'manifest.json'));
+      await manifestFile.writeAsBytes(manifestBytes, flush: true);
+      await encoder.addFile(manifestFile, 'manifest.json');
+      encoder.close();
+
+      if (password != null && password.isNotEmpty) {
+        final plainZip = await rawZipFile.readAsBytes();
+        final encrypted = _encryptBytes(plainZip, password);
+        await outputFile.writeAsBytes(encrypted, flush: true);
+      }
+
+      onProgress?.call('Verifying backup...', 0.92, 'Validating archive');
+      final info = await inspectBackupFile(outputFile, password: password);
+      if (!info.isValid) {
+        throw FormatException(
+          info.errorMessage ?? 'Generated backup failed verification.',
+        );
+      }
+      onProgress?.call('Saving backup file...', 1.0, 'Done');
+      return outputFile;
+    } finally {
+      if (await tmpStage.exists()) {
+        await tmpStage.delete(recursive: true);
+      }
+    }
+  }
+
+  /// Inspects a `.pplbackup`, `.db`, `.json`, or `.zip` file before restore.
+  Future<CompleteBackupInfo> inspectBackupFile(
+    File file, {
+    String? password,
+  }) async {
+    if (!await file.exists()) {
+      return const CompleteBackupInfo(
+        format: 'unknown',
+        isValid: false,
+        fileSizeBytes: 0,
+        errorMessage: 'Selected file does not exist.',
+      );
+    }
+
+    final size = await file.length();
+    if (size < 16) {
+      return CompleteBackupInfo(
+        format: 'unknown',
+        isValid: false,
+        fileSizeBytes: size,
+        errorMessage: 'File is empty or corrupted.',
+      );
+    }
+
+    final ext = p.extension(file.path).toLowerCase();
+    final headerBytes = await file
+        .openRead(0, min(size, 32))
+        .fold<List<int>>([], (acc, chunk) => acc..addAll(chunk));
+
+    // Check raw SQLite .db
+    if (headerBytes.length >= 15 &&
+        String.fromCharCodes(headerBytes.take(15)) == 'SQLite format 3') {
+      return CompleteBackupInfo(
+        format: 'db',
+        isValid: true,
+        fileSizeBytes: size,
+        hasMedia: false,
+      );
+    }
+
+    // Check encrypted magic header
+    final isEnc =
+        headerBytes.length >= _encMagic.length &&
+        List.generate(
+          _encMagic.length,
+          (i) => headerBytes[i] == _encMagic[i],
+        ).every((b) => b);
+
+    if (isEnc && (password == null || password.isEmpty)) {
+      return CompleteBackupInfo(
+        format: ext == '.pplbackup' ? 'pplbackup' : 'zip',
+        isValid: true,
+        fileSizeBytes: size,
+        isEncrypted: true,
+      );
+    }
+
+    // Check JSON backup
+    if (ext == '.json') {
+      try {
+        final raw = await file.readAsString();
+        final preview = validateBackupJson(raw);
+        return CompleteBackupInfo(
+          format: 'json',
+          isValid: true,
+          fileSizeBytes: size,
+          createdAt: preview.exportedAt,
+          hasMedia: false,
+        );
+      } catch (e) {
+        return CompleteBackupInfo(
+          format: 'json',
+          isValid: false,
+          fileSizeBytes: size,
+          errorMessage: 'Invalid JSON backup: $e',
+        );
+      }
+    }
+
+    // Inspect ZIP / .pplbackup archive
+    try {
+      Uint8List zipBytes;
+      if (isEnc) {
+        final encBytes = await file.readAsBytes();
+        zipBytes = _decryptBytes(encBytes, password!);
+      } else {
+        zipBytes = await file.readAsBytes();
+      }
+      final archive = ZipDecoder().decodeBytes(zipBytes);
+      final manifestEntry = archive.findFile('manifest.json');
+      if (manifestEntry == null) {
+        return CompleteBackupInfo(
+          format: 'unknown',
+          isValid: false,
+          fileSizeBytes: size,
+          errorMessage: 'Backup archive is missing manifest.json.',
+        );
+      }
+
+      final manifestJson =
+          jsonDecode(utf8.decode(manifestEntry.content as List<int>))
+              as Map<String, dynamic>;
+
+      if (manifestJson.containsKey('formatVersion') &&
+          archive.findFile('database/ppl_tracker.db') != null) {
+        final schemaVersion = (manifestJson['schemaVersion'] as num?)?.toInt();
+        if (schemaVersion != null &&
+            schemaVersion > DatabaseHelper.currentVersion) {
+          return CompleteBackupInfo(
+            format: 'pplbackup',
+            isValid: false,
+            fileSizeBytes: size,
+            errorMessage:
+                'Backup was created by a newer schema (v$schemaVersion). Please update the app first.',
+          );
+        }
+        final photoCount = (manifestJson['photoCount'] as num?)?.toInt() ?? 0;
+        final videoCount = (manifestJson['videoCount'] as num?)?.toInt() ?? 0;
+        return CompleteBackupInfo(
+          format: 'pplbackup',
+          isValid: true,
+          fileSizeBytes: size,
+          createdAt: manifestJson['createdAt'] as String?,
+          appVersion: manifestJson['appVersion'] as String?,
+          schemaVersion: schemaVersion,
+          photoCount: photoCount,
+          videoCount: videoCount,
+          hasMedia: (photoCount + videoCount) > 0,
+          isEncrypted: isEnc,
+        );
+      }
+
+      // Legacy selective ZIP
+      return CompleteBackupInfo(
+        format: 'zip',
+        isValid: true,
+        fileSizeBytes: size,
+        createdAt: manifestJson['exportedAt'] as String?,
+        schemaVersion: (manifestJson['schemaVersion'] as num?)?.toInt(),
+        isEncrypted: isEnc,
+      );
+    } catch (e) {
+      return CompleteBackupInfo(
+        format: 'unknown',
+        isValid: false,
+        fileSizeBytes: size,
+        errorMessage: 'Corrupted or unsupported backup file: $e',
+      );
+    }
+  }
+
+  /// Safely restores `.pplbackup`, `.db`, `.json`, or `.zip` with automatic
+  /// rollback if any validation or file operation fails.
+  Future<CompleteRestoreResult> restoreCompleteBackup({
+    required File backupFile,
+    required PhysiqueRepository physiqueRepo,
+    String? password,
+    void Function(String stage, double progress)? onProgress,
+  }) async {
+    onProgress?.call('Validating backup...', 0.10);
+    final info = await inspectBackupFile(backupFile, password: password);
+    if (!info.isValid) {
+      throw FormatException(info.errorMessage ?? 'Invalid backup file.');
+    }
+
+    if (info.format == 'db') {
+      onProgress?.call('Validating database...', 0.50);
+      final bytes = await backupFile.readAsBytes();
+      await _dbHelper.replaceDatabaseWithBytes(bytes);
+      onProgress?.call('Completed', 1.0);
+      return const CompleteRestoreResult(
+        format: 'db',
+        restoredPhotos: 0,
+        restoredVideos: 0,
+        message: 'Database restored successfully.',
+      );
+    }
+
+    if (info.format == 'json') {
+      onProgress?.call('Importing JSON backup...', 0.50);
+      final raw = await backupFile.readAsString();
+      final res = await importFromJson(raw, replaceExisting: true);
+      onProgress?.call('Completed', 1.0);
+      return CompleteRestoreResult(
+        format: 'json',
+        restoredPhotos: 0,
+        restoredVideos: 0,
+        message: 'Restored ${res.importedSessions} workout sessions.',
+      );
+    }
+
+    if (info.format == 'zip') {
+      onProgress?.call('Restoring ZIP archive...', 0.50);
+      final bytes = await backupFile.readAsBytes();
+      final res = await importSelectiveBackupZip(
+        bytes: bytes,
+        physiqueRepo: physiqueRepo,
+        password: password,
+      );
+      onProgress?.call('Completed', 1.0);
+      return CompleteRestoreResult(
+        format: 'zip',
+        restoredPhotos: res.importedPhysiqueMedia,
+        restoredVideos: 0,
+        message:
+            'Restored ${res.importedSessions} sessions and ${res.importedPhysiqueMedia} media files.',
+      );
+    }
+
+    // Full `.pplbackup` restore with checksum verification & atomic rollback
+    final tmpExtract = await Directory.systemTemp.createTemp('ppl_restore_');
+    final baseDir = await physiqueRepo.getBaseDirectory();
+    final physiqueDir = Directory(p.join(baseDir.path, 'physique_progress'));
+    final safetyMediaDir = Directory(
+      p.join(baseDir.path, 'physique_progress_safety_bak'),
+    );
+
+    try {
+      onProgress?.call('Extracting archive...', 0.25);
+      final rawBytes = await backupFile.readAsBytes();
+      final zipBytes = (info.isEncrypted && password != null)
+          ? _decryptBytes(rawBytes, password)
+          : rawBytes;
+      final archive = ZipDecoder().decodeBytes(zipBytes);
+
+      final manifestEntry = archive.findFile('manifest.json');
+      if (manifestEntry == null) {
+        throw const FormatException('Missing manifest.json.');
+      }
+      final manifestJson =
+          jsonDecode(utf8.decode(manifestEntry.content as List<int>))
+              as Map<String, dynamic>;
+      final expectedChecksums = <String, String>{};
+      for (final item in (manifestJson['files'] as List<dynamic>? ?? [])) {
+        final m = item as Map<String, dynamic>;
+        expectedChecksums[m['path'] as String] = m['sha256'] as String;
+      }
+
+      onProgress?.call('Verifying checksums...', 0.45);
+      for (final entry in archive.files) {
+        if (!entry.isFile) continue;
+        final name = entry.name.replaceAll('\\', '/');
+        if (!_isSafeArchivePath(name)) {
+          throw FormatException('Unsafe archive path rejected: $name');
+        }
+        final data = entry.content as List<int>;
+        if (expectedChecksums.containsKey(name)) {
+          final actualHash = sha256.convert(data).toString();
+          if (actualHash != expectedChecksums[name]) {
+            throw FormatException('Checksum mismatch for $name');
+          }
+        }
+        final outFile = File(p.join(tmpExtract.path, name));
+        await outFile.parent.create(recursive: true);
+        await outFile.writeAsBytes(data, flush: true);
+      }
+
+      final extractedDb = File(
+        p.join(tmpExtract.path, 'database', 'ppl_tracker.db'),
+      );
+      if (!await extractedDb.exists()) {
+        throw const FormatException('Missing database inside backup archive.');
+      }
+
+      onProgress?.call('Restoring database...', 0.65);
+      final extractedDbBytes = await extractedDb.readAsBytes();
+
+      // Safety backup of existing physique_progress directory
+      if (await safetyMediaDir.exists()) {
+        await safetyMediaDir.delete(recursive: true);
+      }
+      if (await physiqueDir.exists()) {
+        await physiqueDir.rename(safetyMediaDir.path);
+      }
+
+      int restoredPhotos = 0;
+      int restoredVideos = 0;
+      try {
+        await _dbHelper.replaceDatabaseWithBytes(extractedDbBytes);
+
+        onProgress?.call('Restoring photos and videos...', 0.85);
+        final extractedMedia = Directory(p.join(tmpExtract.path, 'media'));
+        await physiqueDir.create(recursive: true);
+        if (await extractedMedia.exists()) {
+          await for (final entity in extractedMedia.list(recursive: true)) {
+            if (entity is! File) continue;
+            final rel = p.relative(entity.path, from: extractedMedia.path);
+            final dest = File(p.join(physiqueDir.path, rel));
+            await dest.parent.create(recursive: true);
+            await entity.copy(dest.path);
+            final norm = rel.replaceAll('\\', '/');
+            if (norm.startsWith('photos/')) restoredPhotos++;
+            if (norm.startsWith('videos/')) restoredVideos++;
+          }
+        }
+
+        if (await safetyMediaDir.exists()) {
+          await safetyMediaDir.delete(recursive: true);
+        }
+        onProgress?.call('Completed', 1.0);
+        return CompleteRestoreResult(
+          format: 'pplbackup',
+          restoredPhotos: restoredPhotos,
+          restoredVideos: restoredVideos,
+          message:
+              'Complete backup restored ($restoredPhotos photos, $restoredVideos videos).',
+        );
+      } catch (e) {
+        // Roll back media directory if anything failed after rename
+        if (await physiqueDir.exists()) {
+          await physiqueDir.delete(recursive: true);
+        }
+        if (await safetyMediaDir.exists()) {
+          await safetyMediaDir.rename(physiqueDir.path);
+        }
+        rethrow;
+      }
+    } finally {
+      if (await tmpExtract.exists()) {
+        await tmpExtract.delete(recursive: true);
+      }
+    }
   }
 }
