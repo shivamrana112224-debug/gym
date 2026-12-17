@@ -60,7 +60,7 @@ class BodyPartsCatalog {
       side: 'none',
       tapeGuide:
           'Measure just below the larynx (Adam\'s apple) with shoulders relaxed and head looking straight ahead.',
-      frontSpot: Offset(0.50, 0.165),
+      frontSpot: Offset(0.50, 0.160),
       backSpot: Offset(0.50, 0.165),
       frontCalloutLeft: true,
       backCalloutLeft: true,
@@ -73,7 +73,7 @@ class BodyPartsCatalog {
       side: 'none',
       tapeGuide:
           'Wrap the tape horizontally around the widest part of the deltoids with arms relaxed at your sides.',
-      frontSpot: Offset(0.64, 0.225),
+      frontSpot: Offset(0.68, 0.220),
       backSpot: Offset(0.65, 0.225),
       frontCalloutLeft: false,
       backCalloutLeft: false,
@@ -86,7 +86,7 @@ class BodyPartsCatalog {
       side: 'none',
       tapeGuide:
           'Measure horizontally across the fullest part of the chest/pectorals at the end of a normal exhale.',
-      frontSpot: Offset(0.55, 0.285),
+      frontSpot: Offset(0.56, 0.265),
       backSpot: Offset(0.55, 0.285),
       frontCalloutLeft: false,
       backCalloutLeft: false,
@@ -103,7 +103,7 @@ class BodyPartsCatalog {
       supportsCondition: true,
       tapeGuide:
           'Measure around the peak of the right upper arm midway between shoulder and elbow. Keep relaxed vs flexed consistent.',
-      frontSpot: Offset(0.28, 0.305),
+      frontSpot: Offset(0.26, 0.305),
       backSpot: Offset(0.72, 0.305),
       frontCalloutLeft: true,
       backCalloutLeft: false,
@@ -117,7 +117,7 @@ class BodyPartsCatalog {
       pairedKey: 'left_forearm',
       tapeGuide:
           'Measure around the thickest part of the right forearm just below the elbow with the arm extended.',
-      frontSpot: Offset(0.24, 0.40),
+      frontSpot: Offset(0.20, 0.405),
       backSpot: Offset(0.76, 0.40),
       frontCalloutLeft: true,
       backCalloutLeft: false,
@@ -148,7 +148,7 @@ class BodyPartsCatalog {
       supportsCondition: true,
       tapeGuide:
           'Measure around the peak of the left upper arm midway between shoulder and elbow. Keep relaxed vs flexed consistent.',
-      frontSpot: Offset(0.72, 0.305),
+      frontSpot: Offset(0.74, 0.305),
       backSpot: Offset(0.28, 0.305),
       frontCalloutLeft: false,
       backCalloutLeft: true,
@@ -162,7 +162,7 @@ class BodyPartsCatalog {
       pairedKey: 'right_forearm',
       tapeGuide:
           'Measure around the thickest part of the left forearm just below the elbow with the arm extended.',
-      frontSpot: Offset(0.76, 0.40),
+      frontSpot: Offset(0.80, 0.405),
       backSpot: Offset(0.24, 0.40),
       frontCalloutLeft: false,
       backCalloutLeft: true,
@@ -204,7 +204,7 @@ class BodyPartsCatalog {
       side: 'none',
       tapeGuide:
           'Measure horizontally at the level of your belly button without pulling the tape tight or sucking in.',
-      frontSpot: Offset(0.50, 0.425),
+      frontSpot: Offset(0.50, 0.395),
       backSpot: Offset(0.50, 0.425),
       frontCalloutLeft: true,
       backCalloutLeft: true,
@@ -230,7 +230,7 @@ class BodyPartsCatalog {
       side: 'none',
       tapeGuide:
           'Measure horizontally around the widest part of the hips and glutes with feet together.',
-      frontSpot: Offset(0.58, 0.515),
+      frontSpot: Offset(0.63, 0.475),
       backSpot: Offset(0.56, 0.515),
       frontCalloutLeft: false,
       backCalloutLeft: false,
@@ -246,7 +246,7 @@ class BodyPartsCatalog {
       pairedKey: 'left_thigh',
       tapeGuide:
           'Measure horizontally around the thickest part of the right upper thigh just below the gluteal fold.',
-      frontSpot: Offset(0.41, 0.60),
+      frontSpot: Offset(0.37, 0.605),
       backSpot: Offset(0.59, 0.60),
       frontCalloutLeft: true,
       backCalloutLeft: false,
@@ -274,7 +274,7 @@ class BodyPartsCatalog {
       pairedKey: 'left_calf',
       tapeGuide:
           'Measure horizontally around the fullest part of the right calf while standing with weight even.',
-      frontSpot: Offset(0.41, 0.795),
+      frontSpot: Offset(0.35, 0.775),
       backSpot: Offset(0.59, 0.795),
       frontCalloutLeft: true,
       backCalloutLeft: false,
@@ -304,7 +304,7 @@ class BodyPartsCatalog {
       pairedKey: 'right_thigh',
       tapeGuide:
           'Measure horizontally around the thickest part of the left upper thigh just below the gluteal fold.',
-      frontSpot: Offset(0.59, 0.60),
+      frontSpot: Offset(0.63, 0.605),
       backSpot: Offset(0.41, 0.60),
       frontCalloutLeft: false,
       backCalloutLeft: true,
@@ -332,7 +332,7 @@ class BodyPartsCatalog {
       pairedKey: 'right_calf',
       tapeGuide:
           'Measure horizontally around the fullest part of the left calf while standing with weight even.',
-      frontSpot: Offset(0.59, 0.795),
+      frontSpot: Offset(0.65, 0.775),
       backSpot: Offset(0.41, 0.795),
       frontCalloutLeft: false,
       backCalloutLeft: true,

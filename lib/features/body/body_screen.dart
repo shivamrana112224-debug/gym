@@ -1,7 +1,9 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/providers/app_providers.dart';
@@ -10,8 +12,10 @@ import '../../core/theme/app_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/premium_segmented_control.dart';
 import '../../data/models/body_measurement_part.dart';
+import '../../data/models/physique_models.dart';
+import '../../data/repositories/analytics_repository.dart';
 import '../../data/repositories/body_progress_repository.dart';
-import '../physique/physique_journal_view.dart';
+import '../physique/physique_media_viewer_screen.dart';
 import '../settings/settings_screen.dart';
 import 'widgets/body_entry_sheets.dart';
 import 'widgets/interactive_body_model.dart';
@@ -24,17 +28,137 @@ class BodyScreen extends ConsumerStatefulWidget {
 }
 
 class _BodyScreenState extends ConsumerState<BodyScreen> {
-  bool _isFrontView = true;
   String? _selectedPartKey;
-  bool _showAllSymmetry = false;
-  String _recordsFilter = 'all'; // 'all' | 'weight' | 'measurements' | 'fat'
-  bool _recordsCalendarMode = false;
-  DateTime _recordsMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  DateTime? _recordsSelectedDate;
+  bool _symmetryExpanded = false;
+
+  // Simplified Records upload state
+  final ImagePicker _picker = ImagePicker();
+  File? _pendingFile;
+  bool _pendingIsVideo = false;
+  DateTime _recordDate = DateTime.now();
+  bool _savingRecord = false;
+  bool _newestFirst = true;
+
+  Future<void> _pickMedia({required bool isVideo}) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppColors.cardBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              leading: Icon(
+                isVideo
+                    ? Icons.video_library_rounded
+                    : Icons.photo_library_rounded,
+                color: AppColors.primaryOrange,
+              ),
+              title: Text(
+                isVideo
+                    ? 'Choose Video from Gallery'
+                    : 'Choose Photo from Gallery',
+              ),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+            ListTile(
+              leading: Icon(
+                isVideo ? Icons.videocam_rounded : Icons.camera_alt_rounded,
+                color: AppColors.primaryOrange,
+              ),
+              title: Text(
+                isVideo ? 'Record Video with Camera' : 'Take Photo with Camera',
+              ),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+
+    final XFile? picked = isVideo
+        ? await _picker.pickVideo(source: source)
+        : await _picker.pickImage(source: source, imageQuality: 92);
+    if (picked == null || !mounted) return;
+
+    setState(() {
+      _pendingFile = File(picked.path);
+      _pendingIsVideo = isVideo;
+    });
+  }
+
+  Future<void> _savePendingRecord() async {
+    if (_pendingFile == null || _savingRecord) return;
+    setState(() => _savingRecord = true);
+
+    try {
+      final repo = ref.read(physiqueRepositoryProvider);
+      final dateYmd = DateFormat('yyyy-MM-dd').format(_recordDate);
+      final weekStartYmd = DateFormat(
+        'yyyy-MM-dd',
+      ).format(AnalyticsRepository.startOfWeek(_recordDate));
+      final nowIso = DateTime.now().toIso8601String();
+
+      // Reuse an existing entry on the same date if one exists, else create one.
+      final existingEntries = await repo.getAllEntries();
+      final match = existingEntries
+          .where((e) => e.entryDate == dateYmd)
+          .firstOrNull;
+
+      final entry =
+          match ??
+          await repo.saveEntry(
+            PhysiqueEntry(
+              entryDate: dateYmd,
+              weekStartDate: weekStartYmd,
+              measurementUnit: MeasurementUnit.cm,
+              notes: '',
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            ),
+          );
+
+      if (_pendingIsVideo) {
+        await repo.addVideo(
+          entryId: entry.id!,
+          sourceFile: _pendingFile!,
+          poseType: PhysiquePoseType.other,
+        );
+      } else {
+        await repo.addPhoto(
+          entryId: entry.id!,
+          sourceFile: _pendingFile!,
+          poseType: PhysiquePoseType.front,
+        );
+      }
+
+      ref.read(physiqueDataVersionProvider.notifier).state++;
+      if (!mounted) return;
+      setState(() {
+        _pendingFile = null;
+        _savingRecord = false;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Record saved locally.')));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _savingRecord = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not save record: $e')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final subTab = ref.watch(bodySubTabIndexProvider);
+    final subTab = ref.watch(bodySubTabIndexProvider).clamp(0, 1);
     final weightAsync = ref.watch(bodyWeightLogsProvider);
     final recordsAsync = ref.watch(bodyMeasurementRecordsProvider);
     final settingsAsync = ref.watch(bodySettingsProvider);
@@ -74,7 +198,7 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                             ),
                             const SizedBox(height: 2),
                             const Text(
-                              'Track your physical transformation.',
+                              'Track your body weight & measurements.',
                               style: TextStyle(
                                 color: AppColors.secondaryText,
                                 fontSize: 13,
@@ -86,7 +210,7 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                       AppIconButton(
                         tooltip: 'Settings & Backup',
                         icon: Icons.settings_outlined,
-                        color: AppColors.primaryText,
+                        color: AppColors.primaryOrange,
                         onTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
@@ -101,9 +225,16 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                   PremiumSegmentedControl<int>(
                     selectedValue: subTab,
                     options: const [
-                      SegmentOption(value: 0, label: 'Measurements'),
-                      SegmentOption(value: 1, label: 'Physique'),
-                      SegmentOption(value: 2, label: 'Records'),
+                      SegmentOption(
+                        value: 0,
+                        label: 'Measurements',
+                        icon: Icons.straighten_rounded,
+                      ),
+                      SegmentOption(
+                        value: 1,
+                        label: 'Records',
+                        icon: Icons.photo_library_outlined,
+                      ),
                     ],
                     onChanged: (val) =>
                         ref.read(bodySubTabIndexProvider.notifier).state = val,
@@ -112,7 +243,6 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
               ),
             ),
 
-            // Sub-tab Content
             Expanded(
               child: AnimatedSwitcher(
                 duration: AppMotion.effective(
@@ -133,19 +263,10 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                           records: records,
                         ),
                       )
-                    : subTab == 1
-                    ? const KeyedSubtree(
-                        key: ValueKey('body_physique'),
-                        child: PhysiqueJournalView(),
-                      )
                     : KeyedSubtree(
                         key: const ValueKey('body_records'),
                         child: _buildRecordsTab(
                           context: context,
-                          unit: unit,
-                          weightUnit: weightUnit,
-                          weightLogs: weightLogs,
-                          records: records,
                           physiqueEntries: physiqueEntries,
                         ),
                       ),
@@ -176,65 +297,13 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
         ? latestWeightKg / math.pow(heightCm / 100.0, 2)
         : null;
     final symmetry = BodyProgressRepository.computeSymmetry(records);
-    final shownSymmetry = _showAllSymmetry
-        ? symmetry
-        : symmetry.take(3).toList();
 
     return ListView(
       key: const PageStorageKey<String>('body_measurements_scroll'),
-      padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
-        // Front / Back View + Unit Toggle
-        Row(
-          children: [
-            Expanded(
-              child: PremiumSegmentedControl<bool>(
-                height: 38,
-                selectedValue: _isFrontView,
-                options: const [
-                  SegmentOption(value: true, label: 'Front View'),
-                  SegmentOption(value: false, label: 'Back View'),
-                ],
-                onChanged: (v) => setState(() => _isFrontView = v),
-              ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: () async {
-                final next = unit == 'cm' ? 'in' : 'cm';
-                await ref
-                    .read(bodyProgressRepositoryProvider)
-                    .saveBodySetting('measurement_unit', next);
-                ref.read(bodyDataVersionProvider.notifier).state++;
-              },
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                height: 38,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: AppColors.cardBackground,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.border, width: 0.8),
-                ),
-                child: Center(
-                  child: Text(
-                    unit.toUpperCase(),
-                    style: const TextStyle(
-                      color: AppColors.primaryOrange,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-
         // Interactive Anatomical Model + Digital Weighing Scale
         InteractiveBodyModel(
-          isFrontView: _isFrontView,
           unit: unit,
           latestByPart: latestByPart,
           latestWeightKg: latestWeightKg,
@@ -259,7 +328,7 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
         ),
         const SizedBox(height: 10),
 
-        // Height / Body Fat % / BMI Card Strip
+        // Height / Body Fat % / BMI Strip
         Row(
           children: [
             Expanded(
@@ -315,7 +384,7 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
         ),
         const SizedBox(height: 12),
 
-        // Record All Measurements CTA
+        // Record Measurements CTA
         PrimaryBlueButton(
           label: 'Record Measurements',
           icon: Icons.add_rounded,
@@ -326,171 +395,311 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
             preferredUnit: unit,
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
 
-        // Body Symmetry Section
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Body Symmetry',
-              style: TextStyle(
-                color: AppColors.primaryText,
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (symmetry.length > 3)
-              TextButton(
-                onPressed: () =>
-                    setState(() => _showAllSymmetry = !_showAllSymmetry),
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  foregroundColor: AppColors.primaryOrange,
+        // Compact expandable Body Symmetry Card
+        AppCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              InkWell(
+                onTap: () =>
+                    setState(() => _symmetryExpanded = !_symmetryExpanded),
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.balance_rounded,
+                        size: 19,
+                        color: AppColors.primaryOrange,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Body Symmetry',
+                          style: TextStyle(
+                            color: AppColors.primaryText,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        _symmetryExpanded
+                            ? Icons.keyboard_arrow_down_rounded
+                            : Icons.chevron_right_rounded,
+                        color: AppColors.secondaryText,
+                        size: 20,
+                      ),
+                    ],
+                  ),
                 ),
-                child: Text(
-                  _showAllSymmetry ? 'Show Less' : 'View All ->',
-                  style: const TextStyle(fontSize: 12.5),
-                ),
               ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        if (symmetry.isEmpty)
-          const AppEmptyState(
-            icon: Icons.compare_arrows_rounded,
-            title: 'No Left vs Right comparisons yet',
-            subtitle:
-                'Log both left and right measurements (e.g. L. Biceps and R. Biceps) to compare side-by-side symmetry.',
-          )
-        else
-          ...shownSymmetry.map(
-            (s) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _SymmetryCard(comparison: s, unit: unit),
-            ),
+              AnimatedSize(
+                duration: AppMotion.effective(
+                  context,
+                  AppMotion.smallTransition,
+                ),
+                curve: AppMotion.easeOut,
+                child: _symmetryExpanded
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: symmetry.isEmpty
+                            ? const Text(
+                                'Log both left and right measurements (e.g. L. Biceps & R. Biceps) to compare side-by-side symmetry.',
+                                style: TextStyle(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 12,
+                                ),
+                              )
+                            : Column(
+                                children: symmetry
+                                    .map(
+                                      (s) => Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: _SymmetryCard(
+                                          comparison: s,
+                                          unit: unit,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ),
+        ),
       ],
     );
   }
 
   Widget _buildRecordsTab({
     required BuildContext context,
-    required String unit,
-    required String weightUnit,
-    required List<BodyWeightLog> weightLogs,
-    required List<BodyMeasurementRecord> records,
-    required List<dynamic> physiqueEntries,
+    required List<PhysiqueEntry> physiqueEntries,
   }) {
-    int photoCount = 0;
-    int videoCount = 0;
-    for (final e in physiqueEntries) {
-      for (final m in (e.media as List<dynamic>)) {
-        if (m.isVideo == true) {
-          videoCount++;
-        } else {
-          photoCount++;
-        }
+    // Flatten all saved media items with their entry date
+    final mediaItems = <({PhysiqueMedia media, String entryDate})>[];
+    for (final entry in physiqueEntries) {
+      for (final m in entry.media) {
+        mediaItems.add((media: m, entryDate: entry.entryDate));
       }
     }
-
-    // Build combined timeline items
-    final items = <_RecordTimelineItem>[];
-    if (_recordsFilter == 'all' || _recordsFilter == 'weight') {
-      for (final w in weightLogs) {
-        final v = weightUnit == 'lbs' ? w.weightKg * 2.20462262 : w.weightKg;
-        items.add(
-          _RecordTimelineItem(
-            dateYmd: w.logDate,
-            title: 'Body Weight',
-            subtitle:
-                '${v.toStringAsFixed(2)} $weightUnit'
-                '${w.notes.isNotEmpty ? ' · ${w.notes}' : ''}',
-            icon: Icons.monitor_weight_outlined,
-            accent: AppColors.primaryOrange,
-            weightLog: w,
-          ),
-        );
-      }
-    }
-    if (_recordsFilter == 'all' ||
-        _recordsFilter == 'measurements' ||
-        _recordsFilter == 'fat') {
-      for (final r in records) {
-        final isFat = r.partKey == 'body_fat_pct';
-        if (_recordsFilter == 'fat' && !isFat) continue;
-        if (_recordsFilter == 'measurements' && isFat) continue;
-        final part = BodyPartsCatalog.byKey[r.partKey];
-        items.add(
-          _RecordTimelineItem(
-            dateYmd: r.dateYmd,
-            title: part?.fullName ?? r.partKey,
-            subtitle:
-                '${formatDisplayMeasurement(r.valueCm, unit, isPct: isFat)}'
-                '${r.condition != 'none' ? ' (${r.condition})' : ''}'
-                '${r.notes.isNotEmpty ? ' · ${r.notes}' : ''}',
-            icon: isFat ? Icons.percent_rounded : Icons.straighten_rounded,
-            accent: isFat ? AppColors.purpleAccent : AppColors.secondaryOrange,
-            measurementRecord: r,
-            part: part,
-          ),
-        );
-      }
-    }
-    items.sort((a, b) => b.dateYmd.compareTo(a.dateYmd));
-
-    final filteredItems = _recordsCalendarMode && _recordsSelectedDate != null
-        ? items
-              .where(
-                (i) =>
-                    i.dateYmd ==
-                    DateFormat('yyyy-MM-dd').format(_recordsSelectedDate!),
-              )
-              .toList()
-        : items;
-
-    final recordedDates = items.map((e) => e.dateYmd).toSet();
+    mediaItems.sort((a, b) {
+      final cmp = _newestFirst
+          ? b.entryDate.compareTo(a.entryDate)
+          : a.entryDate.compareTo(b.entryDate);
+      if (cmp != 0) return cmp;
+      return _newestFirst
+          ? (b.media.id ?? 0).compareTo(a.media.id ?? 0)
+          : (a.media.id ?? 0).compareTo(b.media.id ?? 0);
+    });
 
     return ListView(
       key: const PageStorageKey<String>('body_records_scroll'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        // 4-stat summary row
-        Row(
-          children: [
-            _recordStatTile(
-              Icons.monitor_weight_outlined,
-              '${weightLogs.length}',
-              'Weight',
-            ),
-            const SizedBox(width: 6),
-            _recordStatTile(
-              Icons.straighten_rounded,
-              '${records.length}',
-              'Measures',
-            ),
-            const SizedBox(width: 6),
-            _recordStatTile(
-              Icons.photo_library_outlined,
-              '$photoCount',
-              'Photos',
-            ),
-            const SizedBox(width: 6),
-            _recordStatTile(Icons.videocam_outlined, '$videoCount', 'Videos'),
-          ],
-        ),
-        const SizedBox(height: 14),
-
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'History',
+        // Upload Photo or Video Card
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.cardBackground,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border, width: 1),
+          ),
+          child: Column(
+            children: [
+              const Icon(
+                Icons.cloud_upload_outlined,
+                size: 30,
+                color: AppColors.primaryOrange,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Upload Photo or Video',
                 style: TextStyle(
                   color: AppColors.primaryText,
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Select from gallery or use camera',
+                style: TextStyle(color: AppColors.secondaryText, fontSize: 12),
+              ),
+              if (_pendingFile != null) ...[
+                const SizedBox(height: 12),
+                Stack(
+                  alignment: Alignment.topRight,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: SizedBox(
+                        height: 110,
+                        width: 110,
+                        child: _pendingIsVideo
+                            ? Container(
+                                color: AppColors.elevatedSurface,
+                                child: const Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.videocam_rounded,
+                                      color: AppColors.primaryOrange,
+                                      size: 30,
+                                    ),
+                                    SizedBox(height: 4),
+                                    Text(
+                                      'Video Ready',
+                                      style: TextStyle(
+                                        color: AppColors.primaryText,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : Image.file(_pendingFile!, fit: BoxFit.cover),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => _pendingFile = null),
+                      icon: const CircleAvatar(
+                        radius: 12,
+                        backgroundColor: Colors.black87,
+                        child: Icon(Icons.close, size: 14, color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () => _pickMedia(isVideo: false),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                      label: const Text('Add Photo'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickMedia(isVideo: true),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      icon: const Icon(Icons.videocam_outlined, size: 18),
+                      label: const Text('Add Video'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Date Selector Row
+        Row(
+          children: [
+            const Text(
+              'Date',
+              style: TextStyle(
+                color: AppColors.primaryText,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: InkWell(
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _recordDate,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime.now(),
+                  );
+                  if (picked != null) setState(() => _recordDate = picked);
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardBackground,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border, width: 0.85),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 16,
+                        color: AppColors.secondaryText,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          DateFormat('MMM d, yyyy').format(_recordDate),
+                          style: const TextStyle(
+                            color: AppColors.primaryText,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: AppColors.mutedText,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Save Record Button
+        PrimaryBlueButton(
+          label: _savingRecord ? 'Saving...' : 'Save Record',
+          icon: Icons.check_rounded,
+          height: 48,
+          onPressed: (_pendingFile == null || _savingRecord)
+              ? null
+              : _savePendingRecord,
+        ),
+        const SizedBox(height: 20),
+
+        // Uploaded Records Header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Uploaded Records',
+              style: TextStyle(
+                color: AppColors.primaryText,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
               ),
             ),
             Container(
@@ -501,8 +710,8 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                 border: Border.all(color: AppColors.border, width: 0.8),
               ),
               child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _recordsFilter,
+                child: DropdownButton<bool>(
+                  value: _newestFirst,
                   isDense: true,
                   dropdownColor: AppColors.cardBackground,
                   style: const TextStyle(
@@ -511,48 +720,12 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'all', child: Text('All Records')),
-                    DropdownMenuItem(
-                      value: 'weight',
-                      child: Text('Body Weight'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'measurements',
-                      child: Text('Measurements'),
-                    ),
-                    DropdownMenuItem(value: 'fat', child: Text('Body Fat %')),
+                    DropdownMenuItem(value: true, child: Text('Latest First')),
+                    DropdownMenuItem(value: false, child: Text('Oldest First')),
                   ],
                   onChanged: (v) {
-                    if (v != null) setState(() => _recordsFilter = v);
+                    if (v != null) setState(() => _newestFirst = v);
                   },
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: () =>
-                  setState(() => _recordsCalendarMode = !_recordsCalendarMode),
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: _recordsCalendarMode
-                      ? AppColors.primaryOrange
-                      : AppColors.cardBackground,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: _recordsCalendarMode
-                        ? AppColors.primaryOrange
-                        : AppColors.border,
-                    width: 0.8,
-                  ),
-                ),
-                child: Icon(
-                  Icons.calendar_month_outlined,
-                  size: 18,
-                  color: _recordsCalendarMode
-                      ? Colors.white
-                      : AppColors.primaryOrange,
                 ),
               ),
             ),
@@ -560,52 +733,36 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
         ),
         const SizedBox(height: 10),
 
-        if (_recordsCalendarMode) ...[
-          _buildRecordsMiniCalendar(recordedDates),
-          const SizedBox(height: 12),
-        ],
-
-        if (filteredItems.isEmpty)
+        if (mediaItems.isEmpty)
           const AppEmptyState(
-            icon: Icons.history_rounded,
-            title: 'No body records yet',
+            icon: Icons.photo_library_outlined,
+            title: 'No physique records yet',
             subtitle:
-                'Tap the weighing scale or any body part on the Measurements tab to log your first entry.',
+                'Tap Add Photo or Add Video above to save private offline progress media.',
           )
         else
-          ...filteredItems.map(
+          ...mediaItems.map(
             (item) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _RecordTimelineRow(
-                item: item,
-                onEdit: () {
-                  if (item.weightLog != null) {
-                    showLogBodyWeightSheet(
-                      context: context,
-                      ref: ref,
-                      weightLogs: weightLogs,
-                      preferredWeightUnit: weightUnit,
-                      editingLog: item.weightLog,
-                    );
-                  } else if (item.measurementRecord != null &&
-                      item.part != null) {
-                    showBodyPartEntrySheet(
-                      context: context,
-                      ref: ref,
-                      part: item.part!,
-                      allRecords: records,
-                      preferredUnit: unit,
-                      editingRecord: item.measurementRecord,
-                    );
-                  }
-                },
+              child: _SavedMediaRow(
+                media: item.media,
+                entryDate: item.entryDate,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PhysiqueMediaViewerScreen(
+                      media: item.media,
+                      entryDate: item.entryDate,
+                    ),
+                  ),
+                ),
                 onDelete: () async {
                   final ok = await showDialog<bool>(
                     context: context,
                     builder: (ctx) => AlertDialog(
                       title: const Text('Delete Record?'),
                       content: Text(
-                        'Delete ${item.title} (${formatShortDateYmd(item.dateYmd)})?',
+                        'Delete this ${item.media.mediaType == PhysiqueMediaType.video ? 'video' : 'photo'} from ${formatShortDateYmd(item.entryDate)}?',
                       ),
                       actions: [
                         TextButton(
@@ -623,166 +780,15 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                     ),
                   );
                   if (ok != true) return;
-                  final repo = ref.read(bodyProgressRepositoryProvider);
-                  if (item.weightLog?.id != null) {
-                    await repo.deleteWeightLog(item.weightLog!.id!);
-                  } else if (item.measurementRecord?.id != null) {
-                    await repo.deleteMeasurementRecord(
-                      item.measurementRecord!.id!,
-                    );
-                  }
-                  ref.read(bodyDataVersionProvider.notifier).state++;
+                  await ref
+                      .read(physiqueRepositoryProvider)
+                      .deleteMedia(item.media);
+                  ref.read(physiqueDataVersionProvider.notifier).state++;
                 },
               ),
             ),
           ),
       ],
-    );
-  }
-
-  Widget _buildRecordsMiniCalendar(Set<String> recordedDates) {
-    final first = DateTime(_recordsMonth.year, _recordsMonth.month, 1);
-    final daysInMonth = DateTime(
-      _recordsMonth.year,
-      _recordsMonth.month + 1,
-      0,
-    ).day;
-    final leading = first.weekday - 1;
-
-    return AppCard(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.chevron_left),
-                onPressed: () => setState(() {
-                  _recordsMonth = DateTime(
-                    _recordsMonth.year,
-                    _recordsMonth.month - 1,
-                  );
-                }),
-              ),
-              Text(
-                DateFormat('MMMM yyyy').format(_recordsMonth),
-                style: const TextStyle(
-                  color: AppColors.primaryText,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.chevron_right),
-                onPressed: () => setState(() {
-                  _recordsMonth = DateTime(
-                    _recordsMonth.year,
-                    _recordsMonth.month + 1,
-                  );
-                }),
-              ),
-            ],
-          ),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: leading + daysInMonth,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 7,
-              childAspectRatio: 1.2,
-            ),
-            itemBuilder: (_, idx) {
-              if (idx < leading) return const SizedBox.shrink();
-              final day = idx - leading + 1;
-              final dt = DateTime(_recordsMonth.year, _recordsMonth.month, day);
-              final ymd = DateFormat('yyyy-MM-dd').format(dt);
-              final hasData = recordedDates.contains(ymd);
-              final isSel =
-                  _recordsSelectedDate != null &&
-                  DateFormat('yyyy-MM-dd').format(_recordsSelectedDate!) == ymd;
-              return GestureDetector(
-                onTap: () =>
-                    setState(() => _recordsSelectedDate = isSel ? null : dt),
-                child: Container(
-                  margin: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: isSel ? AppColors.primaryOrange : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '$day',
-                        style: TextStyle(
-                          color: isSel
-                              ? Colors.white
-                              : (hasData
-                                    ? AppColors.primaryText
-                                    : AppColors.secondaryText),
-                          fontSize: 12,
-                          fontWeight: isSel || hasData
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        ),
-                      ),
-                      if (hasData)
-                        Container(
-                          width: 4,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: isSel
-                                ? Colors.white
-                                : AppColors.primaryOrange,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _recordStatTile(IconData icon, String val, String label) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.cardBackground,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border, width: 0.8),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 16, color: AppColors.primaryOrange),
-            const SizedBox(height: 4),
-            Text(
-              val,
-              style: const TextStyle(
-                color: AppColors.primaryText,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.secondaryText,
-                fontSize: 10.5,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -864,8 +870,13 @@ class _SymmetryCard extends StatelessWidget {
         ? (comparison.absDiffCm / 2.54).toStringAsFixed(2)
         : comparison.absDiffCm.toStringAsFixed(1);
 
-    return AppCard(
-      padding: const EdgeInsets.all(12),
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.inputBackground,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border, width: 0.75),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -876,7 +887,7 @@ class _SymmetryCard extends StatelessWidget {
                 comparison.title,
                 style: const TextStyle(
                   color: AppColors.primaryText,
-                  fontSize: 14.5,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -884,31 +895,20 @@ class _SymmetryCard extends StatelessWidget {
                 '$diffDisplay $unit diff (${comparison.pctDiff.toStringAsFixed(1)}%)',
                 style: const TextStyle(
                   color: AppColors.secondaryText,
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          if (!comparison.sameDate)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                'L: ${formatShortDateYmd(comparison.leftDate)} · R: ${formatShortDateYmd(comparison.rightDate)}',
-                style: const TextStyle(
-                  color: AppColors.mutedText,
-                  fontSize: 10.5,
-                ),
-              ),
-            ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           _barRow(
             'L',
             leftRatio,
             formatDisplayMeasurement(comparison.leftCm, unit),
             AppColors.info,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           _barRow(
             'R',
             rightRatio,
@@ -929,7 +929,7 @@ class _SymmetryCard extends StatelessWidget {
             side,
             style: TextStyle(
               color: color,
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -939,21 +939,21 @@ class _SymmetryCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: ratio.clamp(0.0, 1.0),
-              minHeight: 7,
+              minHeight: 6,
               backgroundColor: AppColors.elevatedSurface,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         SizedBox(
-          width: 58,
+          width: 56,
           child: Text(
             text,
             textAlign: TextAlign.right,
             style: const TextStyle(
               color: AppColors.primaryText,
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -963,131 +963,113 @@ class _SymmetryCard extends StatelessWidget {
   }
 }
 
-class _RecordTimelineItem {
-  const _RecordTimelineItem({
-    required this.dateYmd,
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.accent,
-    this.weightLog,
-    this.measurementRecord,
-    this.part,
-  });
-
-  final String dateYmd;
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color accent;
-  final BodyWeightLog? weightLog;
-  final BodyMeasurementRecord? measurementRecord;
-  final BodyPartDefinition? part;
-}
-
-class _RecordTimelineRow extends StatelessWidget {
-  const _RecordTimelineRow({
-    required this.item,
-    required this.onEdit,
+class _SavedMediaRow extends ConsumerWidget {
+  const _SavedMediaRow({
+    required this.media,
+    required this.entryDate,
+    required this.onTap,
     required this.onDelete,
   });
 
-  final _RecordTimelineItem item;
-  final VoidCallback onEdit;
+  final PhysiqueMedia media;
+  final String entryDate;
+  final VoidCallback onTap;
   final VoidCallback onDelete;
 
-  @override
-  Widget build(BuildContext context) {
-    final dt = DateTime.tryParse(item.dateYmd);
-    final monthStr = dt != null ? DateFormat('MMM').format(dt) : '';
-    final dayStr = dt != null ? DateFormat('dd').format(dt) : '';
+  String _formatDuration(int? seconds) {
+    if (seconds == null || seconds <= 0) return '';
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return ' · $m:$s';
+  }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 36,
-            child: Column(
-              children: [
-                Text(
-                  monthStr,
-                  style: const TextStyle(
-                    color: AppColors.mutedText,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repo = ref.read(physiqueRepositoryProvider);
+    final rel = media.thumbnailPath?.isNotEmpty == true
+        ? media.thumbnailPath!
+        : media.localFilePath;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.cardBackground,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border, width: 0.8),
+        ),
+        child: Row(
+          children: [
+            FutureBuilder<File>(
+              future: repo.resolveRelativeFile(rel),
+              builder: (_, snap) {
+                final file = snap.data;
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 48,
+                    height: 38,
+                    child:
+                        (media.mediaType != PhysiqueMediaType.video &&
+                            file != null &&
+                            file.existsSync())
+                        ? Image.file(file, fit: BoxFit.cover)
+                        : Container(
+                            color: AppColors.elevatedSurface,
+                            child: Icon(
+                              media.mediaType == PhysiqueMediaType.video
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.photo_outlined,
+                              color: AppColors.primaryOrange,
+                              size: 20,
+                            ),
+                          ),
                   ),
-                ),
-                Text(
-                  dayStr,
-                  style: const TextStyle(
-                    color: AppColors.primaryText,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+                );
+              },
             ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: item.accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(item.icon, size: 17, color: item.accent),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    color: AppColors.primaryText,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  item.subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(
-              Icons.edit_outlined,
+            const SizedBox(width: 10),
+            Icon(
+              media.mediaType == PhysiqueMediaType.video
+                  ? Icons.play_arrow_rounded
+                  : Icons.photo_outlined,
               size: 17,
               color: AppColors.secondaryText,
             ),
-            onPressed: onEdit,
-          ),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(
-              Icons.delete_outline,
-              size: 17,
-              color: AppColors.error,
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                media.mediaType == PhysiqueMediaType.video
+                    ? 'Video${_formatDuration(media.durationSeconds)}'
+                    : 'Photo',
+                style: const TextStyle(
+                  color: AppColors.primaryText,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            onPressed: onDelete,
-          ),
-        ],
+            Text(
+              formatShortDateYmd(entryDate),
+              style: const TextStyle(
+                color: AppColors.secondaryText,
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(
+                Icons.delete_outline,
+                size: 18,
+                color: AppColors.mutedText,
+              ),
+              onPressed: onDelete,
+            ),
+          ],
+        ),
       ),
     );
   }
