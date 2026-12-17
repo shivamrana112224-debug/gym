@@ -241,6 +241,11 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
   bool _dropSetEnabled = false;
   PreviousExercisePerformance? _prev;
   OverloadFeedback? _overload;
+  Future<void> _saveQueue = Future.value();
+
+  void _enqueueSave(Future<void> Function() task) {
+    _saveQueue = _saveQueue.then((_) => task()).catchError((_) {});
+  }
 
   @override
   void initState() {
@@ -538,14 +543,18 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
               child: _AnimatedSetRow(
                 set: set,
                 previousSet: prevSet,
-                onChanged: (updated) async {
+                onChanged: (updated) {
                   _sets[i] = updated;
-                  await ref.read(workoutRepositoryProvider).updateSet(updated);
+                  _enqueueSave(
+                    () =>
+                        ref.read(workoutRepositoryProvider).updateSet(updated),
+                  );
                 },
                 onToggleDone: (done) async {
                   if (done && hapticsEnabled) {
                     await HapticFeedback.lightImpact();
                   }
+                  await _saveQueue;
                   final updated = _sets[i].copyWith(isCompleted: done);
                   setState(() => _sets[i] = updated);
                   await ref.read(workoutRepositoryProvider).updateSet(updated);
@@ -644,21 +653,26 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                         padding: const EdgeInsets.only(bottom: 6),
                         child: _DropSetRow(
                           entry: ds,
-                          onChanged: (updated) async {
+                          onChanged: (updated) {
                             _dropSets[i] = updated;
-                            final saved = await ref
-                                .read(workoutRepositoryProvider)
-                                .saveDropSet(updated, allowAnyExercise: true);
-                            _dropSets[i] = _dropSets[i].copyWith(
-                              id: saved.id,
-                              createdAt: saved.createdAt,
-                              updatedAt: saved.updatedAt,
-                            );
+                            _enqueueSave(() async {
+                              final saved = await ref
+                                  .read(workoutRepositoryProvider)
+                                  .saveDropSet(updated, allowAnyExercise: true);
+                              if (i < _dropSets.length) {
+                                _dropSets[i] = _dropSets[i].copyWith(
+                                  id: saved.id,
+                                  createdAt: saved.createdAt,
+                                  updatedAt: saved.updatedAt,
+                                );
+                              }
+                            });
                           },
                           onToggleDone: (done) async {
                             if (done && hapticsEnabled) {
                               await HapticFeedback.lightImpact();
                             }
+                            await _saveQueue;
                             final current = _dropSets[i].copyWith(
                               isCompleted: done,
                             );
@@ -894,6 +908,21 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
   static String _fmtWeight(double w) =>
       w == w.roundToDouble() ? w.toInt().toString() : w.toString();
 
+  void _emitChange() {
+    final wStr = _weightCtrl.text.trim();
+    final rStr = _repsCtrl.text.trim();
+    final w = wStr.isEmpty ? null : double.tryParse(wStr.replaceAll(',', '.'));
+    final r = rStr.isEmpty ? null : int.tryParse(rStr);
+    widget.onChanged(
+      widget.set.copyWith(
+        weight: w,
+        clearWeight: wStr.isEmpty,
+        reps: r,
+        clearReps: rStr.isEmpty,
+      ),
+    );
+  }
+
   bool get _improvedOverPrev {
     final prev = widget.previousSet;
     final w = widget.set.weight;
@@ -972,15 +1001,7 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
                   vertical: 9,
                 ),
               ),
-              onChanged: (v) {
-                final parsed = double.tryParse(v.replaceAll(',', '.'));
-                widget.onChanged(
-                  widget.set.copyWith(
-                    weight: parsed,
-                    clearWeight: v.trim().isEmpty,
-                  ),
-                );
-              },
+              onChanged: (_) => _emitChange(),
             ),
           ),
           const SizedBox(width: 6),
@@ -1005,15 +1026,7 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
                   vertical: 9,
                 ),
               ),
-              onChanged: (v) {
-                final parsed = int.tryParse(v.trim());
-                widget.onChanged(
-                  widget.set.copyWith(
-                    reps: parsed,
-                    clearReps: v.trim().isEmpty,
-                  ),
-                );
-              },
+              onChanged: (_) => _emitChange(),
             ),
           ),
           const SizedBox(width: 6),
@@ -1119,6 +1132,26 @@ class _DropSetRowState extends State<_DropSetRow> {
   static String _fmtWeight(double w) =>
       w == w.roundToDouble() ? w.toInt().toString() : w.toString();
 
+  void _emitChange() {
+    final e = widget.entry;
+    final wStr = _weightCtrl.text.trim();
+    final rStr = _repsCtrl.text.trim();
+    widget.onChanged(
+      DropSetEntry(
+        id: e.id,
+        sessionExerciseId: e.sessionExerciseId,
+        stageNumber: e.stageNumber,
+        weight: wStr.isEmpty
+            ? null
+            : double.tryParse(wStr.replaceAll(',', '.')),
+        reps: rStr.isEmpty ? null : int.tryParse(rStr),
+        isCompleted: e.isCompleted,
+        createdAt: e.createdAt,
+        updatedAt: e.updatedAt,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1192,23 +1225,7 @@ class _DropSetRowState extends State<_DropSetRow> {
               isDense: true,
               contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             ),
-            onChanged: (v) {
-              final e = widget.entry;
-              widget.onChanged(
-                DropSetEntry(
-                  id: e.id,
-                  sessionExerciseId: e.sessionExerciseId,
-                  stageNumber: e.stageNumber,
-                  weight: v.trim().isEmpty
-                      ? null
-                      : double.tryParse(v.replaceAll(',', '.')),
-                  reps: e.reps,
-                  isCompleted: e.isCompleted,
-                  createdAt: e.createdAt,
-                  updatedAt: e.updatedAt,
-                ),
-              );
-            },
+            onChanged: (_) => _emitChange(),
           ),
         ),
         const SizedBox(width: 6),
@@ -1229,21 +1246,7 @@ class _DropSetRowState extends State<_DropSetRow> {
               isDense: true,
               contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             ),
-            onChanged: (v) {
-              final e = widget.entry;
-              widget.onChanged(
-                DropSetEntry(
-                  id: e.id,
-                  sessionExerciseId: e.sessionExerciseId,
-                  stageNumber: e.stageNumber,
-                  weight: e.weight,
-                  reps: v.trim().isEmpty ? null : int.tryParse(v.trim()),
-                  isCompleted: e.isCompleted,
-                  createdAt: e.createdAt,
-                  updatedAt: e.updatedAt,
-                ),
-              );
-            },
+            onChanged: (_) => _emitChange(),
           ),
         ),
         const SizedBox(width: 6),
