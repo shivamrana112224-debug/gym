@@ -554,4 +554,49 @@ void main() {
       expect(est.fiberG, 32);
     },
   );
+
+  test(
+    'Independent L/R body measurement records, condition separation, and symmetry math',
+    () async {
+      final dbHelper = DatabaseHelper(
+        customDbPath: inMemoryDatabasePath,
+        customFactory: databaseFactoryFfi,
+      );
+      final bodyRepo = BodyProgressRepository(dbHelper);
+      final now = DateTime.now().toIso8601String();
+
+      await bodyRepo.saveBatchMeasurementRecords([
+        BodyMeasurementRecord(
+          partKey: 'left_biceps',
+          side: 'left',
+          valueCm: 36.0,
+          condition: 'relaxed',
+          recordedAt: '2026-12-17T10:00:00',
+          createdAt: now,
+          updatedAt: now,
+        ),
+        BodyMeasurementRecord(
+          partKey: 'right_biceps',
+          side: 'right',
+          valueCm: 36.5,
+          condition: 'relaxed',
+          recordedAt: '2026-12-17T10:00:00',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]);
+
+      final all = await bodyRepo.getAllMeasurementRecords();
+      expect(all.length, 2);
+      final sym = BodyProgressRepository.computeSymmetry(all);
+      expect(sym.length, 1);
+      expect(sym.first.title, 'Biceps');
+      expect(sym.first.leftCm, 36.0);
+      expect(sym.first.rightCm, 36.5);
+      expect(sym.first.absDiffCm, closeTo(0.5, 0.001));
+      // 0.5 / 36.25 * 100 = 1.3793...%
+      expect(sym.first.pctDiff, closeTo(1.379, 0.01));
+      await dbHelper.close();
+    },
+  );
 }

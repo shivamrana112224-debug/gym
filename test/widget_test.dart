@@ -29,7 +29,7 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('App renders all 5 tabs without overflow on iPhone SE size', (
+  testWidgets('App renders all 6 tabs without overflow on iPhone SE size', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(375 * 2, 667 * 2);
@@ -65,6 +65,12 @@ void main() {
     await pumpRealAsync(tester);
     expect(find.text('Weekly'), findsOneWidget);
     expect(find.text('Monthly'), findsOneWidget);
+    expect(find.text('Workout Analytics'), findsOneWidget);
+
+    await tester.tap(find.text('Body'));
+    await pumpRealAsync(tester);
+    expect(find.text('My Body'), findsOneWidget);
+    expect(find.text('Measurements'), findsOneWidget);
 
     await tester.tap(find.text('Plan'));
     await pumpRealAsync(tester);

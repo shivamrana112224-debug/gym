@@ -15,6 +15,8 @@ import '../../data/models/nutrition_models.dart';
 import '../../data/models/workout_session.dart';
 import '../../data/models/workout_template.dart';
 import '../../data/repositories/analytics_repository.dart';
+import '../../data/repositories/body_progress_repository.dart';
+import '../body/widgets/body_entry_sheets.dart';
 import '../history/session_detail_screen.dart';
 import '../reports/weekly_report_screen.dart';
 import '../settings/settings_screen.dart';
@@ -236,13 +238,19 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                           ),
                         ),
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                           sliver: SliverToBoxAdapter(
                             child: _buildNutritionWaterRow(
                               context,
                               ref,
                               nutritionAsync.valueOrNull,
                             ),
+                          ),
+                        ),
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          sliver: SliverToBoxAdapter(
+                            child: _buildBodySummaryCard(context, ref),
                           ),
                         ),
                         if (!template.isRestDay) ...[
@@ -1013,7 +1021,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
               ),
             ),
             InkWell(
-              onTap: () => ref.read(bottomTabIndexProvider.notifier).state = 4,
+              onTap: () => ref.read(bottomTabIndexProvider.notifier).state = 5,
               borderRadius: BorderRadius.circular(8),
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -1408,6 +1416,124 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBodySummaryCard(BuildContext context, WidgetRef ref) {
+    final weightLogs = ref.watch(bodyWeightLogsProvider).valueOrNull ?? [];
+    final records = ref.watch(bodyMeasurementRecordsProvider).valueOrNull ?? [];
+    final settings =
+        ref.watch(bodySettingsProvider).valueOrNull ?? const <String, String>{};
+    final weightUnit = (settings['body_weight_unit'] == 'lbs') ? 'lbs' : 'kg';
+
+    final latest = weightLogs.isNotEmpty ? weightLogs.first : null;
+    final prev = weightLogs.length > 1 ? weightLogs[1] : null;
+    final diffKg = (latest != null && prev != null)
+        ? latest.weightKg - prev.weightKg
+        : null;
+    final lastMeasDate = records.isNotEmpty ? records.first.dateYmd : null;
+
+    String fmtWeight(double kg) {
+      final v = weightUnit == 'lbs' ? kg * 2.20462262 : kg;
+      return '${v.toStringAsFixed(1)} $weightUnit';
+    }
+
+    return InkWell(
+      onTap: () => ref.read(bottomTabIndexProvider.notifier).state = 4,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: AppColors.cardBackground,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border, width: 0.8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: AppColors.primaryOrange.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.accessibility_new_rounded,
+                size: 18,
+                color: AppColors.primaryOrange,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'Body',
+                        style: TextStyle(
+                          color: AppColors.primaryText,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (diffKg != null) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '${diffKg >= 0 ? '+' : ''}${fmtWeight(diffKg)}',
+                          style: const TextStyle(
+                            color: AppColors.secondaryOrange,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  Text(
+                    latest != null
+                        ? '${fmtWeight(latest.weightKg)}${lastMeasDate != null ? ' · Meas: $lastMeasDate' : ''}'
+                        : (lastMeasDate != null
+                              ? 'Last measure: $lastMeasDate'
+                              : 'Tap to log weight & measurements'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.secondaryText,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              onPressed: () => showLogBodyWeightSheet(
+                context: context,
+                ref: ref,
+                weightLogs: weightLogs,
+                preferredWeightUnit: weightUnit,
+              ),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                foregroundColor: AppColors.primaryOrange,
+                side: BorderSide(
+                  color: AppColors.primaryOrange.withValues(alpha: 0.45),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: const Text(
+                'Log Weight',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

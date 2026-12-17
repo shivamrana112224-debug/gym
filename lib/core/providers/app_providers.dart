@@ -195,6 +195,17 @@ final dailyNutritionSummaryProvider = FutureProvider<DailyNutritionSummary>((
   return ref.watch(nutritionRepositoryProvider).getDailySummary(date);
 });
 
+final nutritionPeriodStatsProvider =
+    FutureProvider.family<NutritionPeriodStats, (String, String)>((
+      ref,
+      range,
+    ) async {
+      ref.watch(nutritionDataVersionProvider);
+      final start = DateTime.parse(range.$1);
+      final end = DateTime.parse(range.$2);
+      return ref.watch(nutritionRepositoryProvider).getPeriodStats(start, end);
+    });
+
 final savedMealsProvider = FutureProvider<List<SavedMeal>>((ref) async {
   ref.watch(nutritionDataVersionProvider);
   return ref.watch(nutritionRepositoryProvider).getSavedMeals();
@@ -227,6 +238,21 @@ final bodyMeasurementLogsProvider = FutureProvider<List<BodyMeasurementLog>>((
   ref.watch(bodyDataVersionProvider);
   return ref.watch(bodyProgressRepositoryProvider).getAllMeasurementLogs();
 });
+
+final bodyMeasurementRecordsProvider =
+    FutureProvider<List<BodyMeasurementRecord>>((ref) async {
+      ref.watch(bodyDataVersionProvider);
+      return ref
+          .watch(bodyProgressRepositoryProvider)
+          .getAllMeasurementRecords();
+    });
+
+final bodySettingsProvider = FutureProvider<Map<String, String>>((ref) async {
+  ref.watch(bodyDataVersionProvider);
+  return ref.watch(bodyProgressRepositoryProvider).getBodySettings();
+});
+
+final bodySubTabIndexProvider = StateProvider<int>((ref) => 0);
 
 final targetWeightKgProvider = FutureProvider<double?>((ref) async {
   ref.watch(bodyDataVersionProvider);

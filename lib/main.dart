@@ -6,6 +6,7 @@ import 'core/providers/app_providers.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_motion.dart';
 import 'core/theme/app_theme.dart';
+import 'features/body/body_screen.dart';
 import 'features/history/history_screen.dart';
 import 'features/nutrition/nutrition_screen.dart';
 import 'features/plan/plan_screen.dart';
@@ -52,6 +53,7 @@ class MainShell extends ConsumerWidget {
     HistoryScreen(),
     NutritionScreen(),
     ProgressScreen(),
+    BodyScreen(),
     PlanScreen(),
   ];
 
@@ -75,6 +77,11 @@ class MainShell extends ConsumerWidget {
       label: 'Progress',
       icon: Icons.bar_chart_outlined,
       activeIcon: Icons.bar_chart_rounded,
+    ),
+    _NavItemData(
+      label: 'Body',
+      icon: Icons.accessibility_new_outlined,
+      activeIcon: Icons.accessibility_new_rounded,
     ),
     _NavItemData(
       label: 'Plan',
@@ -114,14 +121,14 @@ class MainShell extends ConsumerWidget {
                       ),
                       curve: AppMotion.easeOut,
                       margin: const EdgeInsets.symmetric(
-                        horizontal: 4,
+                        horizontal: 2,
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         color: active
                             ? AppColors.primaryOrange.withValues(alpha: 0.10)
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(11),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -133,7 +140,7 @@ class MainShell extends ConsumerWidget {
                             ),
                             curve: AppMotion.easeOut,
                             height: 2.5,
-                            width: active ? 20 : 0,
+                            width: active ? 18 : 0,
                             margin: const EdgeInsets.only(bottom: 4),
                             decoration: BoxDecoration(
                               color: AppColors.primaryOrange,
@@ -149,25 +156,30 @@ class MainShell extends ConsumerWidget {
                             curve: AppMotion.easeOut,
                             child: Icon(
                               active ? item.activeIcon : item.icon,
-                              size: 21,
+                              size: 20,
                               color: active
                                   ? AppColors.primaryOrange
                                   : AppColors.mutedText,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            item.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: active
-                                  ? AppColors.primaryOrange
-                                  : AppColors.mutedText,
-                              fontSize: 11,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: active
+                                      ? AppColors.primaryOrange
+                                      : AppColors.mutedText,
+                                  fontSize: 10.5,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
                             ),
                           ),
                         ],

@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper({this.customDbPath, this.customFactory});
 
   static const String dbFileName = 'ppl_tracker.db';
-  static const int currentVersion = 3;
+  static const int currentVersion = 4;
   static const MethodChannel _storageChannel = MethodChannel(
     'com.ppltracker/storage',
   );
@@ -261,6 +261,7 @@ class DatabaseHelper {
 
       await _createPhysiqueTables(txn);
       await _upgradeToV3(txn);
+      await _upgradeToV4(txn);
     });
   }
 
@@ -332,6 +333,11 @@ class DatabaseHelper {
     if (oldVersion < 3) {
       await db.transaction((txn) async {
         await _upgradeToV3(txn);
+      });
+    }
+    if (oldVersion < 4) {
+      await db.transaction((txn) async {
+        await _upgradeToV4(txn);
       });
     }
   }
@@ -965,6 +971,122 @@ class DatabaseHelper {
       }
       await database;
       rethrow;
+    }
+  }
+
+  Future<void> _upgradeToV4(DatabaseExecutor db) async {
+    final now = DateTime.now().toIso8601String();
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS body_measurement_records (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id INTEGER,
+        part_key TEXT NOT NULL,
+        side TEXT NOT NULL DEFAULT 'none' CHECK (side IN ('left', 'right', 'none')),
+        value_cm REAL NOT NULL CHECK (value_cm > 0),
+        condition TEXT NOT NULL DEFAULT 'none' CHECK (condition IN ('relaxed', 'flexed', 'none')),
+        recorded_at TEXT NOT NULL,
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_body_meas_part_date ON body_measurement_records (part_key, recorded_at)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_body_meas_session ON body_measurement_records (session_id)',
+    );
+
+    // Extend physique_media non-destructively for pose categories & links
+    await _addColumnIfMissing(db, 'physique_media', 'pose_category', 'TEXT');
+    await _addColumnIfMissing(
+      db,
+      'physique_media',
+      'associated_weight_id',
+      'INTEGER',
+    );
+    await _addColumnIfMissing(
+      db,
+      'physique_media',
+      'associated_measurement_id',
+      'INTEGER',
+    );
+    await _addColumnIfMissing(
+      db,
+      'physique_media',
+      'notes',
+      "TEXT NOT NULL DEFAULT ''",
+    );
+    await _addColumnIfMissing(db, 'physique_media', 'recorded_at', 'TEXT');
+    await _addColumnIfMissing(db, 'physique_media', 'updated_at', 'TEXT');
+
+    for (final kv in <String, String>{
+      'measurement_unit': 'cm',
+      'body_weight_unit': 'kg',
+      'user_height_cm': '',
+      'target_weight_kg': '',
+    }.entries) {
+      await db.insert('app_settings', {
+        'key': kv.key,
+        'value': kv.value,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+
+    // Non-destructive backfill from legacy body_measurement_logs if records empty
+    final existingCount = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT COUNT(*) FROM body_measurement_records'),
+    );
+    if ((existingCount ?? 0) == 0) {
+      final legacyRows = await db.query('body_measurement_logs');
+      const legacyColMap = <String, (String partKey, String side)>{
+        'neck': ('neck', 'none'),
+        'shoulders': ('shoulders', 'none'),
+        'chest': ('chest', 'none'),
+        'waist': ('waist', 'none'),
+        'hips': ('hips', 'none'),
+        'left_biceps': ('left_biceps', 'left'),
+        'right_biceps': ('right_biceps', 'right'),
+        'left_forearm': ('left_forearm', 'left'),
+        'right_forearm': ('right_forearm', 'right'),
+        'left_thigh': ('left_thigh', 'left'),
+        'right_thigh': ('right_thigh', 'right'),
+        'left_calf': ('left_calf', 'left'),
+        'right_calf': ('right_calf', 'right'),
+        'body_fat_pct': ('body_fat_pct', 'none'),
+      };
+
+      for (final row in legacyRows) {
+        final unit = (row['unit'] as String?) ?? 'cm';
+        final logDate = (row['log_date'] as String?) ?? now.substring(0, 10);
+        final recordedAt = '${logDate}T12:00:00';
+        final notes = (row['notes'] as String?) ?? '';
+        final createdAt = (row['created_at'] as String?) ?? now;
+        final updatedAt = (row['updated_at'] as String?) ?? now;
+        final legacyId = row['id'] as int?;
+
+        for (final entry in legacyColMap.entries) {
+          final rawVal = (row[entry.key] as num?)?.toDouble();
+          if (rawVal != null && rawVal > 0) {
+            final valueCm = (entry.key == 'body_fat_pct' || unit == 'cm')
+                ? rawVal
+                : rawVal * 2.54;
+            await db.insert('body_measurement_records', {
+              'session_id': legacyId,
+              'part_key': entry.value.$1,
+              'side': entry.value.$2,
+              'value_cm': valueCm,
+              'condition': 'none',
+              'recorded_at': recordedAt,
+              'notes': notes,
+              'created_at': createdAt,
+              'updated_at': updatedAt,
+            });
+          }
+        }
+      }
     }
   }
 

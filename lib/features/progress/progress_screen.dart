@@ -6,19 +6,29 @@ import 'package:intl/intl.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_motion.dart';
+import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/exercise_thumbnail.dart';
 import '../../core/widgets/premium_segmented_control.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/exercise.dart';
 import '../../data/repositories/analytics_repository.dart';
-import '../body_progress/body_measurements_view.dart';
-import '../body_progress/body_weight_view.dart';
-import '../nutrition/nutrition_analytics_view.dart';
-import '../physique/physique_journal_view.dart';
 import '../reports/combined_report_center_screen.dart';
 import '../reports/monthly_report_screen.dart';
 import '../reports/weekly_report_screen.dart';
 import 'widgets/progress_widgets.dart';
+import 'widgets/unified_analytics_sections.dart';
+
+enum _GlobalPeriodMode {
+  daily('Daily'),
+  weekly('Weekly'),
+  monthly('Monthly'),
+  yearly('Yearly'),
+  allTime('All Time'),
+  custom('Custom');
+
+  const _GlobalPeriodMode(this.label);
+  final String label;
+}
 
 class ProgressScreen extends ConsumerStatefulWidget {
   const ProgressScreen({super.key});
@@ -28,11 +38,130 @@ class ProgressScreen extends ConsumerStatefulWidget {
 }
 
 class _ProgressScreenState extends ConsumerState<ProgressScreen> {
-  int _sectionIndex =
-      0; // 0=Workouts, 1=Nutrition, 2=Weight, 3=Measures, 4=Physique
-  bool _isWeeklyMode = true;
+  _GlobalPeriodMode _periodMode = _GlobalPeriodMode.weekly;
+  DateTime _anchorDate = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+    DateTime.now().day,
+  );
   int _selectedExerciseId = 1;
   int _exerciseChartMode = 0; // 0 = Weight, 1 = Reps
+
+  (DateTime start, DateTime end, String label) _currentWindow(
+    DateTimeRange? customRange,
+  ) {
+    final now = DateTime.now();
+    switch (_periodMode) {
+      case _GlobalPeriodMode.daily:
+        final d = DateTime(
+          _anchorDate.year,
+          _anchorDate.month,
+          _anchorDate.day,
+        );
+        return (d, d, DateFormat('EEE, MMM d, yyyy').format(d));
+      case _GlobalPeriodMode.weekly:
+        final start = AnalyticsRepository.startOfWeek(_anchorDate);
+        final end = start.add(const Duration(days: 6));
+        return (
+          start,
+          end,
+          '${DateFormat('MMM d').format(start)} – ${DateFormat('MMM d, yyyy').format(end)}',
+        );
+      case _GlobalPeriodMode.monthly:
+        final start = DateTime(_anchorDate.year, _anchorDate.month, 1);
+        final end = DateTime(_anchorDate.year, _anchorDate.month + 1, 0);
+        return (start, end, DateFormat('MMMM yyyy').format(start));
+      case _GlobalPeriodMode.yearly:
+        final start = DateTime(_anchorDate.year, 1, 1);
+        final end = DateTime(_anchorDate.year, 12, 31);
+        return (start, end, '${_anchorDate.year}');
+      case _GlobalPeriodMode.allTime:
+        final start = DateTime(2020, 1, 1);
+        final end = DateTime(now.year, now.month, now.day);
+        return (start, end, 'All Time');
+      case _GlobalPeriodMode.custom:
+        final r =
+            customRange ??
+            DateTimeRange(
+              start: now.subtract(const Duration(days: 27)),
+              end: now,
+            );
+        return (
+          r.start,
+          r.end,
+          '${DateFormat('MMM d').format(r.start)} – ${DateFormat('MMM d, yyyy').format(r.end)}',
+        );
+    }
+  }
+
+  void _syncProvidersForWindow(DateTime start, DateTime end) {
+    if (_periodMode == _GlobalPeriodMode.allTime) {
+      ref.read(progressDateFilterProvider.notifier).state =
+          DateRangeFilter.allTime;
+    } else {
+      ref.read(customDateRangeProvider.notifier).state = DateTimeRange(
+        start: start,
+        end: end,
+      );
+      ref.read(progressDateFilterProvider.notifier).state =
+          DateRangeFilter.custom;
+    }
+  }
+
+  void _shiftPeriod(int delta) {
+    setState(() {
+      switch (_periodMode) {
+        case _GlobalPeriodMode.daily:
+          _anchorDate = _anchorDate.add(Duration(days: delta));
+          break;
+        case _GlobalPeriodMode.weekly:
+          _anchorDate = _anchorDate.add(Duration(days: 7 * delta));
+          break;
+        case _GlobalPeriodMode.monthly:
+          _anchorDate = DateTime(
+            _anchorDate.year,
+            _anchorDate.month + delta,
+            1,
+          );
+          break;
+        case _GlobalPeriodMode.yearly:
+          _anchorDate = DateTime(_anchorDate.year + delta, 1, 1);
+          break;
+        case _GlobalPeriodMode.allTime:
+        case _GlobalPeriodMode.custom:
+          break;
+      }
+    });
+    final w = _currentWindow(ref.read(customDateRangeProvider));
+    _syncProvidersForWindow(w.$1, w.$2);
+  }
+
+  Future<void> _selectPeriodMode(_GlobalPeriodMode mode) async {
+    if (mode == _GlobalPeriodMode.custom) {
+      final now = DateTime.now();
+      final picked = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020, 1, 1),
+        lastDate: now,
+        initialDateRange:
+            ref.read(customDateRangeProvider) ??
+            DateTimeRange(
+              start: now.subtract(const Duration(days: 27)),
+              end: now,
+            ),
+      );
+      if (picked != null) {
+        setState(() => _periodMode = mode);
+        ref.read(customDateRangeProvider.notifier).state = picked;
+        ref.read(progressDateFilterProvider.notifier).state =
+            DateRangeFilter.custom;
+      }
+      return;
+    }
+    setState(() => _periodMode = mode);
+    final w = _currentWindow(ref.read(customDateRangeProvider));
+    _syncProvidersForWindow(w.$1, w.$2);
+  }
 
   String _deltaText(num current, num previous) {
     if (previous <= 0) {
@@ -45,52 +174,29 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     return '$sign$pct% vs prev';
   }
 
-  Future<void> _selectFilter(DateRangeFilter f) async {
-    if (f == DateRangeFilter.custom) {
-      final now = DateTime.now();
-      final picked = await showDateRangePicker(
-        context: context,
-        firstDate: DateTime(2024, 1, 1),
-        lastDate: now,
-        initialDateRange:
-            ref.read(customDateRangeProvider) ??
-            DateTimeRange(
-              start: now.subtract(const Duration(days: 27)),
-              end: now,
-            ),
-      );
-      if (picked != null) {
-        ref.read(customDateRangeProvider.notifier).state = picked;
-        ref.read(progressDateFilterProvider.notifier).state = f;
-      }
-      return;
-    }
-    ref.read(progressDateFilterProvider.notifier).state = f;
-  }
-
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(progressDateFilterProvider);
     final customRange = ref.watch(customDateRangeProvider);
     final statsAsync = ref.watch(overallStatsProvider);
     final exercisesAsync = ref.watch(allExercisesProvider);
-
-    final filterLabel = filter == DateRangeFilter.custom && customRange != null
-        ? '${DateFormat('MMM d').format(customRange.start)}–${DateFormat('MMM d').format(customRange.end)}'
-        : filter.label;
+    final window = _currentWindow(customRange);
+    final startDate = window.$1;
+    final endDate = window.$2;
+    final windowLabel = window.$3;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
-            // Fixed header & controls — never scroll away
+            // Fixed unified header + global date filter
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
               child: Column(
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Column(
@@ -102,7 +208,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                             ),
                             const SizedBox(height: 2),
                             const Text(
-                              'Track your performance & growth',
+                              'Unified analytics across your fitness',
                               style: TextStyle(
                                 color: AppColors.secondaryText,
                                 fontSize: 13,
@@ -111,235 +217,252 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                           ],
                         ),
                       ),
-                      IconButton(
+                      AppIconButton(
                         tooltip: 'Combined Reports & Export',
-                        onPressed: () => Navigator.push(
+                        icon: Icons.summarize_outlined,
+                        color: AppColors.primaryOrange,
+                        onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) => const CombinedReportCenterScreen(),
                           ),
                         ),
-                        icon: const Icon(
-                          Icons.summarize_outlined,
-                          color: AppColors.primaryOrange,
-                        ),
                       ),
-                      if (_sectionIndex == 0)
-                        PopupMenuButton<DateRangeFilter>(
-                          initialValue: filter,
-                          color: AppColors.cardBackground,
-                          onSelected: _selectFilter,
-                          itemBuilder: (_) => DateRangeFilter.values
-                              .map(
-                                (f) => PopupMenuItem(
-                                  value: f,
-                                  child: Text(
-                                    f.label,
-                                    style: const TextStyle(
-                                      color: AppColors.primaryText,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.cardBackground,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppColors.border,
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  filterLabel,
-                                  style: const TextStyle(
-                                    color: AppColors.primaryText,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.keyboard_arrow_down,
-                                  size: 16,
-                                  color: AppColors.secondaryText,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
+                      children: _GlobalPeriodMode.values.map((m) {
+                        final selected = _periodMode == m;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(
+                              m.label,
+                              style: TextStyle(
+                                color: selected
+                                    ? Colors.white
+                                    : AppColors.secondaryText,
+                                fontSize: 12,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            selected: selected,
+                            selectedColor: AppColors.primaryOrange,
+                            backgroundColor: AppColors.cardBackground,
+                            side: BorderSide(
+                              color: selected
+                                  ? AppColors.primaryOrange
+                                  : AppColors.border,
+                              width: 0.8,
+                            ),
+                            onSelected: (_) => _selectPeriodMode(m),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBackground,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border, width: 0.8),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        for (final sec in const [
-                          (0, 'Workouts'),
-                          (1, 'Nutrition'),
-                          (2, 'Weight'),
-                          (3, 'Measures'),
-                          (4, 'Physique'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(sec.$2),
-                              selected: _sectionIndex == sec.$1,
-                              selectedColor: AppColors.primaryOrange,
-                              onSelected: (_) =>
-                                  setState(() => _sectionIndex = sec.$1),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.chevron_left_rounded,
+                            size: 20,
+                          ),
+                          onPressed:
+                              (_periodMode == _GlobalPeriodMode.allTime ||
+                                  _periodMode == _GlobalPeriodMode.custom)
+                              ? null
+                              : () => _shiftPeriod(-1),
+                        ),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () {
+                              if (_periodMode == _GlobalPeriodMode.custom) {
+                                _selectPeriodMode(_GlobalPeriodMode.custom);
+                              }
+                            },
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.date_range_rounded,
+                                    size: 15,
+                                    color: AppColors.primaryOrange,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      windowLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AppColors.primaryText,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                          ),
+                          onPressed:
+                              (_periodMode == _GlobalPeriodMode.allTime ||
+                                  _periodMode == _GlobalPeriodMode.custom)
+                              ? null
+                              : () => _shiftPeriod(1),
+                        ),
                       ],
                     ),
                   ),
-                  if (_sectionIndex == 0) ...[
-                    const SizedBox(height: 8),
-                    PremiumSegmentedControl<bool>(
-                      selectedValue: _isWeeklyMode,
-                      options: const [
-                        SegmentOption(value: true, label: 'Weekly'),
-                        SegmentOption(value: false, label: 'Monthly'),
-                      ],
-                      onChanged: (weekly) {
-                        setState(() => _isWeeklyMode = weekly);
-                        ref
-                            .read(progressDateFilterProvider.notifier)
-                            .state = weekly
-                            ? DateRangeFilter.thisWeek
-                            : DateRangeFilter.thisMonth;
-                      },
-                    ),
-                  ],
                 ],
               ),
             ),
-            // Independently scrollable analytics or physique journal content
-            if (_sectionIndex == 1)
-              Expanded(
-                child: NutritionAnalyticsView(
-                  daysWindow: _isWeeklyMode ? 7 : 30,
-                ),
-              )
-            else if (_sectionIndex == 2)
-              const Expanded(child: BodyWeightView())
-            else if (_sectionIndex == 3)
-              const Expanded(child: BodyMeasurementsView())
-            else if (_sectionIndex == 4)
-              const Expanded(child: PhysiqueJournalView())
-            else
-              Expanded(
-                child: ListView(
-                  key: const PageStorageKey<String>('progress_scroll'),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                  children: [
-                    statsAsync.when(
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(),
+
+            // Unified Vertically Scrollable Analytics Dashboard
+            Expanded(
+              child: ListView(
+                key: const PageStorageKey<String>('progress_unified_scroll'),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+                children: [
+                  const AppSectionHeader(title: 'Workout Analytics'),
+                  const SizedBox(height: 10),
+                  statsAsync.when(
+                    loading: () => const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator(),
+                      ),
+                    ),
+                    error: (e, _) => Text('Error: $e'),
+                    data: (stats) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildStatsGrid(stats),
+                        const SizedBox(height: 12),
+                        TrainingVolumeChart(buckets: stats.weeklyVolumeBuckets),
+                        const SizedBox(height: 12),
+                        MuscleVolumeDonut(
+                          groupedMuscleSets: stats.groupedMuscleSets,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  exercisesAsync.when(
+                    loading: () => const SizedBox.shrink(),
+                    error: (e, _) => Text('Error: $e'),
+                    data: (exercises) => _buildExerciseProgressionCard(
+                      exercises,
+                      filter,
+                      customRange,
+                    ),
+                  ),
+
+                  const SizedBox(height: 22),
+                  const AppSectionHeader(title: 'Nutrition Analytics'),
+                  const SizedBox(height: 10),
+                  UnifiedNutritionAnalyticsSection(
+                    startDate: startDate,
+                    endDate: endDate,
+                  ),
+
+                  const SizedBox(height: 22),
+                  const AppSectionHeader(title: 'Body Weight'),
+                  const SizedBox(height: 10),
+                  UnifiedBodyWeightAnalyticsSection(
+                    startDate: startDate,
+                    endDate: endDate,
+                  ),
+
+                  const SizedBox(height: 22),
+                  const AppSectionHeader(title: 'Body Measurements'),
+                  const SizedBox(height: 10),
+                  UnifiedBodyMeasurementsAnalyticsSection(
+                    startDate: startDate,
+                    endDate: endDate,
+                  ),
+
+                  const SizedBox(height: 22),
+                  const AppSectionHeader(title: 'Physique Transformation'),
+                  const SizedBox(height: 10),
+                  UnifiedPhysiqueTransformationSection(
+                    startDate: startDate,
+                    endDate: endDate,
+                  ),
+
+                  const SizedBox(height: 22),
+                  const AppSectionHeader(title: 'Reports'),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const WeeklyReportScreen(),
+                            ),
+                          ),
+                          icon: const Icon(Icons.calendar_view_week, size: 16),
+                          label: const Text('Weekly'),
                         ),
                       ),
-                      error: (e, _) => Text('Error: $e'),
-                      data: (stats) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _buildStatsGrid(stats),
-                            const SizedBox(height: 12),
-                            TrainingVolumeChart(
-                              buckets: stats.weeklyVolumeBuckets,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const MonthlyReportScreen(),
                             ),
-                            const SizedBox(height: 12),
-                            MuscleVolumeDonut(
-                              groupedMuscleSets: stats.groupedMuscleSets,
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              const WeeklyReportScreen(),
-                                        ),
-                                      );
-                                    },
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.primaryOrange,
-                                      side: const BorderSide(
-                                        color: AppColors.border,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 11,
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.calendar_view_week,
-                                      size: 16,
-                                    ),
-                                    label: const Text('Weekly Report'),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              const MonthlyReportScreen(),
-                                        ),
-                                      );
-                                    },
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.primaryOrange,
-                                      side: const BorderSide(
-                                        color: AppColors.border,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 11,
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.calendar_month,
-                                      size: 16,
-                                    ),
-                                    label: const Text('Monthly Report'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    exercisesAsync.when(
-                      loading: () => const SizedBox.shrink(),
-                      error: (e, _) => Text('Error: $e'),
-                      data: (exercises) => _buildExerciseProgressionCard(
-                        exercises,
-                        filter,
-                        customRange,
+                          ),
+                          icon: const Icon(Icons.calendar_month, size: 16),
+                          label: const Text('Monthly'),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const CombinedReportCenterScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.summarize_outlined, size: 16),
+                      label: const Text('Custom & Combined Reports'),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            ),
           ],
         ),
       ),
