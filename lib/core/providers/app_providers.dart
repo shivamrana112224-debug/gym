@@ -254,6 +254,13 @@ final bodySettingsProvider = FutureProvider<Map<String, String>>((ref) async {
 
 final bodySubTabIndexProvider = StateProvider<int>((ref) => 0);
 
+final userNameProvider = FutureProvider<String>((ref) async {
+  ref.watch(bodyDataVersionProvider);
+  final raw = await ref.watch(databaseHelperProvider).getSetting('user_name');
+  if (raw != null && raw.trim().isNotEmpty) return raw.trim();
+  return 'Shivam';
+});
+
 final targetWeightKgProvider = FutureProvider<double?>((ref) async {
   ref.watch(bodyDataVersionProvider);
   final raw = await ref
