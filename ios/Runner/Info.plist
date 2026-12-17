@@ -55,6 +55,8 @@
 	<string>Used only when you record optional physique progress videos.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Used to optionally lock and unlock your private Physique Progress Journal.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>This offline fitness app does not track or collect your location. This key is included only for compatibility with system media and framework APIs.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

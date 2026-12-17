@@ -32,6 +32,23 @@ workflows:
         script: |
           flutter build ipa --release \
             --export-options-plist=/Users/builder/export_options.plist
+      - name: Inspect Runner binary & frameworks for CoreLocation
+        script: |
+          APP_DIR=$(find build/ios/archive -name "Runner.app" -type d | head -n 1)
+          if [ -n "$APP_DIR" ]; then
+            echo "=== otool -L Runner ==="
+            otool -L "$APP_DIR/Runner" | grep -i location || true
+            echo "=== nm / strings CoreLocation across Frameworks ==="
+            for fw in "$APP_DIR"/Frameworks/*.framework/*; do
+              if [ -f "$fw" ]; then
+                hits=$(strings "$fw" 2>/dev/null | grep -E "CLLocation|CoreLocation|requestWhenInUseAuthorization" | head -n 5 || true)
+                if [ -n "$hits" ]; then
+                  echo "Framework: $fw"
+                  echo "$hits"
+                fi
+              fi
+            done
+          fi
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
