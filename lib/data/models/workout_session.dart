@@ -10,6 +10,7 @@ class WorkoutSet {
     this.weight,
     this.reps,
     required this.isCompleted,
+    this.hadSupport = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -20,6 +21,7 @@ class WorkoutSet {
   final double? weight;
   final int? reps;
   final bool isCompleted;
+  final bool hadSupport;
   final String createdAt;
   final String updatedAt;
 
@@ -37,6 +39,7 @@ class WorkoutSet {
     int? reps,
     bool clearReps = false,
     bool? isCompleted,
+    bool? hadSupport,
     String? createdAt,
     String? updatedAt,
   }) {
@@ -47,6 +50,7 @@ class WorkoutSet {
       weight: clearWeight ? null : (weight ?? this.weight),
       reps: clearReps ? null : (reps ?? this.reps),
       isCompleted: isCompleted ?? this.isCompleted,
+      hadSupport: hadSupport ?? this.hadSupport,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -59,6 +63,7 @@ class WorkoutSet {
     'weight': weight,
     'reps': reps,
     'is_completed': isCompleted ? 1 : 0,
+    'had_support': hadSupport ? 1 : 0,
     'created_at': createdAt,
     'updated_at': updatedAt,
   };
@@ -71,6 +76,7 @@ class WorkoutSet {
       weight: (map['weight'] as num?)?.toDouble(),
       reps: map['reps'] as int?,
       isCompleted: (map['is_completed'] as int? ?? 0) == 1,
+      hadSupport: (map['had_support'] as int? ?? 0) == 1,
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String,
     );
@@ -85,6 +91,7 @@ class DropSetEntry {
     this.weight,
     this.reps,
     required this.isCompleted,
+    this.hadSupport = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -95,6 +102,7 @@ class DropSetEntry {
   final double? weight;
   final int? reps;
   final bool isCompleted;
+  final bool hadSupport;
   final String createdAt;
   final String updatedAt;
 
@@ -110,6 +118,7 @@ class DropSetEntry {
     double? weight,
     int? reps,
     bool? isCompleted,
+    bool? hadSupport,
     String? createdAt,
     String? updatedAt,
   }) {
@@ -120,6 +129,7 @@ class DropSetEntry {
       weight: weight ?? this.weight,
       reps: reps ?? this.reps,
       isCompleted: isCompleted ?? this.isCompleted,
+      hadSupport: hadSupport ?? this.hadSupport,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -132,6 +142,7 @@ class DropSetEntry {
     'weight': weight,
     'reps': reps,
     'is_completed': isCompleted ? 1 : 0,
+    'had_support': hadSupport ? 1 : 0,
     'created_at': createdAt,
     'updated_at': updatedAt,
   };
@@ -144,6 +155,7 @@ class DropSetEntry {
       weight: (map['weight'] as num?)?.toDouble(),
       reps: map['reps'] as int?,
       isCompleted: (map['is_completed'] as int? ?? 0) == 1,
+      hadSupport: (map['had_support'] as int? ?? 0) == 1,
       createdAt: map['created_at'] as String,
       updatedAt: map['updated_at'] as String,
     );

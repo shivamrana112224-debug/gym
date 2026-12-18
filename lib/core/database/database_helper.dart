@@ -13,7 +13,7 @@ class DatabaseHelper {
   DatabaseHelper({this.customDbPath, this.customFactory});
 
   static const String dbFileName = 'ppl_tracker.db';
-  static const int currentVersion = 4;
+  static const int currentVersion = 5;
   static const MethodChannel _storageChannel = MethodChannel(
     'com.ppltracker/storage',
   );
@@ -262,6 +262,7 @@ class DatabaseHelper {
       await _createPhysiqueTables(txn);
       await _upgradeToV3(txn);
       await _upgradeToV4(txn);
+      await _upgradeToV5(txn);
     });
   }
 
@@ -338,6 +339,11 @@ class DatabaseHelper {
     if (oldVersion < 4) {
       await db.transaction((txn) async {
         await _upgradeToV4(txn);
+      });
+    }
+    if (oldVersion < 5) {
+      await db.transaction((txn) async {
+        await _upgradeToV5(txn);
       });
     }
   }
@@ -1088,6 +1094,15 @@ class DatabaseHelper {
         }
       }
     }
+  }
+
+  Future<void> _upgradeToV5(DatabaseExecutor db) async {
+    await _addColumnIfMissing(
+      db,
+      'workout_sets',
+      'had_support',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
   }
 
   Future<void> close() async {

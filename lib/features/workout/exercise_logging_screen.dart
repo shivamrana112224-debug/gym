@@ -1062,6 +1062,49 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
               ],
             ),
           ),
+          Tooltip(
+            message: widget.set.hadSupport
+                ? 'Had person support (Spotter)'
+                : 'No support (tap if spotted)',
+            child: InkWell(
+              onTap: () {
+                widget.onChanged(
+                  widget.set.copyWith(hadSupport: !widget.set.hadSupport),
+                );
+              },
+              borderRadius: BorderRadius.circular(14),
+              child: AnimatedContainer(
+                duration: AppMotion.effective(
+                  context,
+                  AppMotion.smallTransition,
+                ),
+                width: 28,
+                height: 28,
+                margin: const EdgeInsets.only(right: 4),
+                decoration: BoxDecoration(
+                  color: widget.set.hadSupport
+                      ? AppColors.primaryOrange.withValues(alpha: 0.18)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: widget.set.hadSupport
+                        ? AppColors.primaryOrange
+                        : AppColors.border.withValues(alpha: 0.6),
+                    width: 1,
+                  ),
+                ),
+                child: Icon(
+                  widget.set.hadSupport
+                      ? Icons.people_rounded
+                      : Icons.people_outline_rounded,
+                  size: 15,
+                  color: widget.set.hadSupport
+                      ? AppColors.primaryOrange
+                      : AppColors.mutedText,
+                ),
+              ),
+            ),
+          ),
           SizedBox(
             width: 34,
             child: InkWell(
