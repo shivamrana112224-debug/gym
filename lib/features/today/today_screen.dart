@@ -1374,7 +1374,7 @@ class _HeroExerciseSlideshowState extends State<_HeroExerciseSlideshow> {
 
   void _startTimer() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) {
       if (!mounted || widget.exercises.length <= 1) return;
       setState(() {
         _index = (_index + 1) % widget.exercises.length;
@@ -1400,9 +1400,9 @@ class _HeroExerciseSlideshowState extends State<_HeroExerciseSlideshow> {
     final asset = rawAsset.isEmpty ? widget.fallbackAsset : rawAsset;
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 450),
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
+      duration: const Duration(milliseconds: 900),
+      switchInCurve: Curves.easeInOut,
+      switchOutCurve: Curves.easeInOut,
       child: Image.asset(
         asset,
         key: ValueKey<String>(asset),

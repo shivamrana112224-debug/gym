@@ -239,12 +239,79 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
   late List<DropSetEntry> _dropSets;
   late WeightMeasurementType _weightType;
   bool _dropSetEnabled = false;
+  bool _saving = false;
   PreviousExercisePerformance? _prev;
   OverloadFeedback? _overload;
   Future<void> _saveQueue = Future.value();
 
   void _enqueueSave(Future<void> Function() task) {
     _saveQueue = _saveQueue.then((_) => task()).catchError((_) {});
+  }
+
+  Future<void> _saveAllExerciseData(bool hapticsEnabled) async {
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _saving = true);
+    try {
+      await _saveQueue;
+      final repo = ref.read(workoutRepositoryProvider);
+      final updatedSets = <WorkoutSet>[];
+      var completedCount = 0;
+      for (final s in _sets) {
+        final hasData =
+            (s.weight != null && s.weight! > 0) ||
+            (s.reps != null && s.reps! > 0);
+        if (hasData) completedCount++;
+        final updated = s.copyWith(isCompleted: hasData);
+        await repo.updateSet(updated);
+        updatedSets.add(updated);
+      }
+
+      final updatedDropSets = <DropSetEntry>[];
+      if (_dropSetEnabled) {
+        for (final ds in _dropSets) {
+          final hasDropData =
+              (ds.weight != null && ds.weight! > 0) ||
+              (ds.reps != null && ds.reps! > 0);
+          final updatedDs = ds.copyWith(isCompleted: hasDropData);
+          final saved = await repo.saveDropSet(
+            updatedDs,
+            allowAnyExercise: true,
+          );
+          updatedDropSets.add(saved);
+        }
+      } else {
+        updatedDropSets.addAll(_dropSets);
+      }
+
+      if (hapticsEnabled) {
+        await HapticFeedback.lightImpact();
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _sets = updatedSets;
+        _dropSets = updatedDropSets;
+      });
+      await _loadPreviousAndOverload();
+      ref.read(workoutDataVersionProvider.notifier).state++;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Saved! $completedCount of ${_sets.length} sets recorded.',
+          ),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
   }
 
   @override
@@ -529,7 +596,18 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                     ),
                   ),
                 ),
-                SizedBox(width: 36),
+                SizedBox(
+                  width: 68,
+                  child: Text(
+                    'Support',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.secondaryText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -544,21 +622,17 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                 set: set,
                 previousSet: prevSet,
                 onChanged: (updated) {
-                  _sets[i] = updated;
+                  final supportChanged =
+                      _sets[i].hadSupport != updated.hadSupport;
+                  if (supportChanged) {
+                    setState(() => _sets[i] = updated);
+                  } else {
+                    _sets[i] = updated;
+                  }
                   _enqueueSave(
                     () =>
                         ref.read(workoutRepositoryProvider).updateSet(updated),
                   );
-                },
-                onToggleDone: (done) async {
-                  if (done && hapticsEnabled) {
-                    await HapticFeedback.lightImpact();
-                  }
-                  await _saveQueue;
-                  final updated = _sets[i].copyWith(isCompleted: done);
-                  setState(() => _sets[i] = updated);
-                  await ref.read(workoutRepositoryProvider).updateSet(updated);
-                  ref.read(workoutDataVersionProvider.notifier).state++;
                 },
               ),
             );
@@ -668,25 +742,6 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                               }
                             });
                           },
-                          onToggleDone: (done) async {
-                            if (done && hapticsEnabled) {
-                              await HapticFeedback.lightImpact();
-                            }
-                            await _saveQueue;
-                            final current = _dropSets[i].copyWith(
-                              isCompleted: done,
-                            );
-                            setState(() => _dropSets[i] = current);
-                            final saved = await ref
-                                .read(workoutRepositoryProvider)
-                                .saveDropSet(current, allowAnyExercise: true);
-                            if (mounted) {
-                              setState(() => _dropSets[i] = saved);
-                            }
-                            ref
-                                .read(workoutDataVersionProvider.notifier)
-                                .state++;
-                          },
                           onDelete: _dropSets.length > 1
                               ? () async {
                                   if (ds.id != null) {
@@ -712,6 +767,15 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 12),
+          PrimaryBlueButton(
+            label: _saving ? 'Saving...' : 'Save Exercise',
+            icon: Icons.check_circle_outline_rounded,
+            height: 48,
+            onPressed: _saving
+                ? null
+                : () => _saveAllExerciseData(hapticsEnabled),
           ),
           const SizedBox(height: 10),
           Container(
@@ -848,13 +912,11 @@ class _AnimatedSetRow extends StatefulWidget {
     required this.set,
     required this.previousSet,
     required this.onChanged,
-    required this.onToggleDone,
   });
 
   final WorkoutSet set;
   final WorkoutSet? previousSet;
   final ValueChanged<WorkoutSet> onChanged;
-  final ValueChanged<bool> onToggleDone;
 
   @override
   State<_AnimatedSetRow> createState() => _AnimatedSetRowState();
@@ -1064,81 +1126,65 @@ class _AnimatedSetRowState extends State<_AnimatedSetRow> {
           ),
           Tooltip(
             message: widget.set.hadSupport
-                ? 'Had person support (Spotter)'
-                : 'No support (tap if spotted)',
+                ? 'Spotter / Support used'
+                : 'Tap if you had support (Spotter)',
             child: InkWell(
               onTap: () {
                 widget.onChanged(
                   widget.set.copyWith(hadSupport: !widget.set.hadSupport),
                 );
               },
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(10),
               child: AnimatedContainer(
                 duration: AppMotion.effective(
                   context,
                   AppMotion.smallTransition,
                 ),
-                width: 28,
-                height: 28,
-                margin: const EdgeInsets.only(right: 4),
+                width: 68,
+                height: 32,
                 decoration: BoxDecoration(
                   color: widget.set.hadSupport
                       ? AppColors.primaryOrange.withValues(alpha: 0.18)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
+                      : AppColors.inputBackground,
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: widget.set.hadSupport
                         ? AppColors.primaryOrange
-                        : AppColors.border.withValues(alpha: 0.6),
+                        : AppColors.border,
                     width: 1,
                   ),
                 ),
-                child: Icon(
-                  widget.set.hadSupport
-                      ? Icons.people_rounded
-                      : Icons.people_outline_rounded,
-                  size: 15,
-                  color: widget.set.hadSupport
-                      ? AppColors.primaryOrange
-                      : AppColors.mutedText,
-                ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 34,
-            child: InkWell(
-              onTap: () => widget.onToggleDone(!widget.set.isCompleted),
-              borderRadius: BorderRadius.circular(18),
-              child: AnimatedScale(
-                scale: widget.set.isCompleted ? 1.08 : 1.0,
-                duration: AppMotion.effective(
-                  context,
-                  AppMotion.smallTransition,
-                ),
-                curve: AppMotion.spring,
-                child: AnimatedContainer(
-                  duration: AppMotion.effective(
-                    context,
-                    AppMotion.smallTransition,
-                  ),
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: widget.set.isCompleted
-                        ? AppColors.success
-                        : AppColors.inputBackground,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: widget.set.isCompleted
-                          ? AppColors.success
-                          : AppColors.border,
-                      width: 1.6,
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      widget.set.hadSupport
+                          ? Icons.people_rounded
+                          : Icons.people_outline_rounded,
+                      size: 13,
+                      color: widget.set.hadSupport
+                          ? AppColors.primaryOrange
+                          : AppColors.mutedText,
                     ),
-                  ),
-                  child: widget.set.isCompleted
-                      ? const Icon(Icons.check, size: 16, color: Colors.white)
-                      : null,
+                    const SizedBox(width: 3),
+                    Flexible(
+                      child: Text(
+                        widget.set.hadSupport ? 'Spotted' : 'Support',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: widget.set.hadSupport
+                              ? AppColors.primaryOrange
+                              : AppColors.secondaryText,
+                          fontSize: 10,
+                          fontWeight: widget.set.hadSupport
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1153,13 +1199,11 @@ class _DropSetRow extends StatefulWidget {
   const _DropSetRow({
     required this.entry,
     required this.onChanged,
-    required this.onToggleDone,
     this.onDelete,
   });
 
   final DropSetEntry entry;
   final ValueChanged<DropSetEntry> onChanged;
-  final ValueChanged<bool> onToggleDone;
   final VoidCallback? onDelete;
 
   @override
@@ -1290,19 +1334,6 @@ class _DropSetRowState extends State<_DropSetRow> {
               contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             ),
             onChanged: (_) => _emitChange(),
-          ),
-        ),
-        const SizedBox(width: 6),
-        IconButton(
-          onPressed: () => widget.onToggleDone(!widget.entry.isCompleted),
-          icon: Icon(
-            widget.entry.isCompleted
-                ? Icons.check_circle
-                : Icons.radio_button_unchecked,
-            color: widget.entry.isCompleted
-                ? AppColors.dropSet
-                : AppColors.secondaryText,
-            size: 22,
           ),
         ),
         if (widget.onDelete != null)
