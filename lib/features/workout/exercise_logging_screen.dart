@@ -165,19 +165,45 @@ class _ExerciseLoggingScreenState extends ConsumerState<ExerciseLoggingScreen> {
               label: 'Prev',
               icon: Icons.chevron_left,
               isSecondary: true,
-              height: 52,
+              height: 50,
               onPressed: idx > 0
                   ? () => setState(() => _currentIndex = idx - 1)
                   : null,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
-            flex: 2,
+            child: SizedBox(
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  await _bodyKey.currentState?.saveExplicitly();
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.success,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.check_rounded, size: 17),
+                label: const Text(
+                  'Save',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
             child: PrimaryBlueButton(
-              label: isLast ? 'Save & Finish' : 'Save & Next',
+              label: isLast ? 'Finish' : 'Next',
               trailingIcon: isLast ? Icons.check : Icons.arrow_forward,
-              height: 52,
+              height: 50,
               onPressed: () async {
                 await _bodyKey.currentState?.saveAllForNavigation();
                 if (!isLast) {
@@ -259,6 +285,11 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
     _saveQueue = _saveQueue.then((_) => task()).catchError((_) {});
   }
 
+  Future<void> saveExplicitly() async {
+    final hapticsEnabled = ref.read(hapticsEnabledProvider).valueOrNull ?? true;
+    await _saveAllExerciseData(hapticsEnabled, showSnackBar: true);
+  }
+
   Future<void> saveAllForNavigation() async {
     final hapticsEnabled = ref.read(hapticsEnabledProvider).valueOrNull ?? true;
     await _saveAllExerciseData(hapticsEnabled, showSnackBar: false);
@@ -313,6 +344,7 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
         _dropSets = updatedDropSets;
       });
       await _loadPreviousAndOverload();
+      ref.invalidate(sessionByIdProvider(widget.session.id!));
       ref.read(workoutDataVersionProvider.notifier).state++;
       if (showSnackBar && mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -635,8 +667,8 @@ class _ExerciseLogBodyState extends ConsumerState<_ExerciseLogBody> {
                 child: ExerciseThumbnail(
                   assetPath: ex?.assetPath ?? '',
                   customPath: ex?.customImagePath,
-                  size: 74,
-                  borderRadius: 14,
+                  size: 108,
+                  borderRadius: 16,
                 ),
               ),
               const SizedBox(width: 12),
