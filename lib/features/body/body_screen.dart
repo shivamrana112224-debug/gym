@@ -207,6 +207,17 @@ class _BodyScreenState extends ConsumerState<BodyScreen> {
                           ],
                         ),
                       ),
+                      _MeasurementUnitToggle(
+                        unit: unit,
+                        onChanged: (nextUnit) async {
+                          if (nextUnit == unit) return;
+                          await ref
+                              .read(bodyProgressRepositoryProvider)
+                              .saveBodySetting('measurement_unit', nextUnit);
+                          ref.read(bodyDataVersionProvider.notifier).state++;
+                        },
+                      ),
+                      const SizedBox(width: 8),
                       AppIconButton(
                         tooltip: 'Settings & Backup',
                         icon: Icons.settings_outlined,
@@ -1070,6 +1081,51 @@ class _SavedMediaRow extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _MeasurementUnitToggle extends StatelessWidget {
+  const _MeasurementUnitToggle({required this.unit, required this.onChanged});
+
+  final String unit;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: AppColors.border, width: 0.85),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: ['cm', 'in'].map((u) {
+          final active = unit == u;
+          return GestureDetector(
+            onTap: () => onChanged(u),
+            child: AnimatedContainer(
+              duration: AppMotion.effective(context, AppMotion.smallTransition),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: active ? AppColors.primaryOrange : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                u,
+                style: TextStyle(
+                  color: active ? Colors.white : AppColors.secondaryText,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
