@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -12,12 +11,9 @@ import '../../core/theme/app_motion.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../core/widgets/exercise_thumbnail.dart';
 import '../../data/models/enums.dart';
-import '../../data/models/nutrition_models.dart';
 import '../../data/models/workout_session.dart';
 import '../../data/models/workout_template.dart';
 import '../../data/repositories/analytics_repository.dart';
-import '../../data/repositories/body_progress_repository.dart';
-import '../body/widgets/body_entry_sheets.dart';
 import '../history/session_detail_screen.dart';
 import '../reports/weekly_report_screen.dart';
 import '../settings/settings_screen.dart';
@@ -61,6 +57,25 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   void dispose() {
     _entranceTimer?.cancel();
     super.dispose();
+  }
+
+  String _anatomyForWeekday(int weekday) {
+    switch (weekday) {
+      case DateTime.monday:
+        return 'assets/muscles/push_chest.png';
+      case DateTime.tuesday:
+        return 'assets/muscles/pull_lats.png';
+      case DateTime.wednesday:
+        return 'assets/muscles/legs_quads.png';
+      case DateTime.thursday:
+        return 'assets/muscles/push_upper_chest.png';
+      case DateTime.friday:
+        return 'assets/muscles/pull_back.png';
+      case DateTime.saturday:
+        return 'assets/muscles/legs_glutes.png';
+      default:
+        return 'assets/muscles/rest_recovery.png';
+    }
   }
 
   String _heroAssetForCategory(WorkoutCategory category) {
@@ -163,171 +178,160 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             final isInProgress =
                 matchingSession != null &&
                 matchingSession.status == SessionStatus.inProgress;
-            final nutritionAsync = ref.watch(dailyNutritionSummaryProvider);
             final visibleCount = math.min(2, templateExercises.length);
 
-            return RefreshIndicator(
-              color: AppColors.primaryOrange,
-              onRefresh: () async {
-                ref.read(workoutDataVersionProvider.notifier).state++;
-                ref.read(nutritionDataVersionProvider.notifier).state++;
-                ref.read(bodyDataVersionProvider.notifier).state++;
-              },
-              child: CustomScrollView(
-                key: const PageStorageKey<String>('today_scroll'),
-                slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-                    sliver: SliverToBoxAdapter(
-                      child: _buildHeader(
-                        context,
-                        now,
-                        selectedDate,
-                        selectedWeekday,
-                      ),
-                    ),
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                  child: _buildHeader(
+                    context,
+                    now,
+                    selectedDate,
+                    selectedWeekday,
                   ),
-                  if (activeSession != null &&
-                      activeSession.id != matchingSession?.id)
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      sliver: SliverToBoxAdapter(
-                        child: _buildResumeBanner(context, activeSession),
-                      ),
-                    ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-                    sliver: SliverToBoxAdapter(
-                      child: template.isRestDay
-                          ? _buildRestDayHero(context, template)
-                          : _buildHeroCard(
-                              context: context,
-                              template: template,
-                              heroAsset: _heroAssetForCategory(
-                                template.category,
-                              ),
-                              exerciseCount: templateExercises.length,
-                              plannedSets: plannedSets,
-                              completedSets: completedSets,
-                              totalSets: totalSets,
-                              ratio: ratio,
-                              isCompleted: isCompleted,
-                              isInProgress: isInProgress,
-                              hasSession: matchingSession != null,
-                              sessionStatus: matchingSession?.status,
-                              onAction: () => _openSession(
-                                context,
-                                template,
-                                selectedDateYmd,
-                                matchingSession,
-                              ),
+                ),
+                if (activeSession != null &&
+                    activeSession.id != matchingSession?.id)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: _buildResumeBanner(context, activeSession),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+                  child: template.isRestDay
+                      ? _buildRestDayHero(context, template)
+                      : _buildHeroCard(
+                          context: context,
+                          template: template,
+                          heroAsset: _heroAssetForCategory(template.category),
+                          exercises: templateExercises,
+                          exerciseCount: templateExercises.length,
+                          plannedSets: plannedSets,
+                          completedSets: completedSets,
+                          totalSets: totalSets,
+                          ratio: ratio,
+                          isCompleted: isCompleted,
+                          isInProgress: isInProgress,
+                          hasSession: matchingSession != null,
+                          sessionStatus: matchingSession?.status,
+                          onAction: () => _openSession(
+                            context,
+                            template,
+                            selectedDateYmd,
+                            matchingSession,
+                          ),
+                        ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    color: AppColors.primaryOrange,
+                    onRefresh: () async {
+                      ref.read(workoutDataVersionProvider.notifier).state++;
+                      ref.read(nutritionDataVersionProvider.notifier).state++;
+                      ref.read(bodyDataVersionProvider.notifier).state++;
+                    },
+                    child: CustomScrollView(
+                      key: const PageStorageKey<String>('today_scroll'),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          sliver: SliverToBoxAdapter(
+                            child: _buildWeeklyCalendar(
+                              context,
+                              ref,
+                              templates,
+                              sessions,
+                              weekStart,
+                              selectedWeekday,
+                              now.weekday,
                             ),
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    sliver: SliverToBoxAdapter(
-                      child: _buildWeeklyCalendar(
-                        context,
-                        ref,
-                        templates,
-                        sessions,
-                        weekStart,
-                        selectedWeekday,
-                        now.weekday,
-                      ),
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                    sliver: SliverToBoxAdapter(
-                      child: _buildQuickSummaryRow(
-                        context,
-                        ref,
-                        nutritionAsync.valueOrNull,
-                      ),
-                    ),
-                  ),
-                  if (!template.isRestDay) ...[
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      sliver: SliverToBoxAdapter(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                "Today's Exercises (${templateExercises.length})",
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.primaryText,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            InkWell(
-                              onTap: () => _showAllExercisesSheet(
-                                context: context,
-                                template: template,
-                                exercises: templateExercises,
-                                matchingSession: matchingSession,
-                                selectedDateYmd: selectedDateYmd,
-                                plannedSets: plannedSets,
-                                isCompleted: isCompleted,
-                                isInProgress: isInProgress,
-                              ),
-                              borderRadius: BorderRadius.circular(8),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'See All',
-                                      style: TextStyle(
-                                        color: AppColors.primaryOrange,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (!template.isRestDay) ...[
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                            sliver: SliverToBoxAdapter(
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      "Today's Exercises (${templateExercises.length})",
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AppColors.primaryText,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.2,
                                       ),
                                     ),
-                                    SizedBox(width: 3),
-                                    Icon(
-                                      Icons.arrow_forward_rounded,
-                                      size: 14,
-                                      color: AppColors.primaryOrange,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  InkWell(
+                                    onTap: () => _showAllExercisesSheet(
+                                      context: context,
+                                      template: template,
+                                      exercises: templateExercises,
+                                      matchingSession: matchingSession,
+                                      selectedDateYmd: selectedDateYmd,
+                                      plannedSets: plannedSets,
+                                      isCompleted: isCompleted,
+                                      isInProgress: isInProgress,
                                     ),
-                                  ],
-                                ),
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 2,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'See All',
+                                            style: TextStyle(
+                                              color: AppColors.primaryOrange,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          SizedBox(width: 3),
+                                          Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 14,
+                                            color: AppColors.primaryOrange,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                            sliver: SliverList.builder(
+                              itemCount: visibleCount,
+                              itemBuilder: (context, i) => _buildExerciseTile(
+                                context: context,
+                                index: i,
+                                item: templateExercises[i],
+                                template: template,
+                                matchingSession: matchingSession,
+                                selectedDateYmd: selectedDateYmd,
+                                animate: !_hasPlayedEntrance,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                      sliver: SliverList.builder(
-                        itemCount: visibleCount,
-                        itemBuilder: (context, i) => _buildExerciseTile(
-                          context: context,
-                          index: i,
-                          item: templateExercises[i],
-                          template: template,
-                          matchingSession: matchingSession,
-                          selectedDateYmd: selectedDateYmd,
-                          animate: !_hasPlayedEntrance,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -723,6 +727,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     required BuildContext context,
     required WorkoutTemplate template,
     required String heroAsset,
+    required List<WorkoutTemplateExercise> exercises,
     required int exerciseCount,
     required int plannedSets,
     required int completedSets,
@@ -795,11 +800,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                         ).createShader(rect);
                       },
                       blendMode: BlendMode.dstIn,
-                      child: Image.asset(
-                        heroAsset,
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      child: _HeroExerciseSlideshow(
+                        exercises: exercises,
+                        fallbackAsset: heroAsset,
                       ),
                     ),
                   ),
@@ -1023,6 +1026,20 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     int selectedWeekday,
     int todayWeekday,
   ) {
+    var completedWorkoutsCount = 0;
+    for (var i = 0; i < 7; i++) {
+      final weekday = i + 1;
+      final t = templates.firstWhere((e) => e.weekday == weekday);
+      if (t.isRestDay) continue;
+      final ymd = AnalyticsRepository.formatYmd(
+        weekStart.add(Duration(days: i)),
+      );
+      final s = sessions.where((item) => item.workoutDate == ymd).firstOrNull;
+      if (s != null && s.status == SessionStatus.completed) {
+        completedWorkoutsCount++;
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1069,6 +1086,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 2),
+        Text(
+          '$completedWorkoutsCount of 6 workouts completed',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.secondaryText,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
         const SizedBox(height: 10),
         Row(
           children: List.generate(7, (index) {
@@ -1082,7 +1110,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
             final isSelected = weekday == selectedWeekday;
             final isToday = weekday == todayWeekday;
-            final catColor = AppColors.forCategory(t.category);
             final isDone = s != null && s.status == SessionStatus.completed;
             final shortCat = t.isRestDay ? 'Rest' : t.category.label;
 
@@ -1099,12 +1126,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       AppMotion.smallTransition,
                     ),
                     curve: AppMotion.easeOut,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 6,
+                      horizontal: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? AppColors.elevatedSurface
                           : AppColors.cardBackground,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: isSelected
                             ? AppColors.primaryOrange
@@ -1121,39 +1151,51 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                             color: isToday || isSelected
                                 ? AppColors.primaryText
                                 : AppColors.secondaryText,
-                            fontSize: 11,
+                            fontSize: 10.5,
                             fontWeight: isToday || isSelected
                                 ? FontWeight.w700
                                 : FontWeight.w500,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Container(
-                          width: 24,
-                          height: 24,
-                          decoration: BoxDecoration(
-                            color: isDone
-                                ? AppColors.success
-                                : (isSelected
-                                      ? AppColors.primaryOrange
-                                      : Colors.transparent),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Icon(
-                              isDone
-                                  ? Icons.check_rounded
-                                  : (t.isRestDay
-                                        ? Icons.hotel_rounded
-                                        : Icons.fitness_center_rounded),
-                              size: isDone ? 14 : 15,
-                              color: isDone || isSelected
-                                  ? Colors.white
-                                  : catColor,
+                        const SizedBox(height: 4),
+                        Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: Image.asset(
+                                _anatomyForWeekday(weekday),
+                                width: 32,
+                                height: 30,
+                                fit: BoxFit.contain,
+                              ),
                             ),
-                          ),
+                            if (isDone)
+                              Positioned(
+                                top: -2,
+                                right: -3,
+                                child: Container(
+                                  width: 13,
+                                  height: 13,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.success,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: AppColors.cardBackground,
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.check_rounded,
+                                    size: 8.5,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 4),
                         Text(
                           shortCat,
                           maxLines: 1,
@@ -1177,363 +1219,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           }),
         ),
       ],
-    );
-  }
-
-  Widget _buildQuickSummaryRow(
-    BuildContext context,
-    WidgetRef ref,
-    DailyNutritionSummary? summary,
-  ) {
-    final calConsumed = (summary?.totalCalories ?? 0).round();
-    final calTarget = (summary?.goal.caloriesTarget ?? 2400).round();
-    final waterMl = summary?.totalWaterMl ?? 0;
-    final waterTarget = summary?.goal.waterMlTarget ?? 3000;
-
-    final weightLogs = ref.watch(bodyWeightLogsProvider).valueOrNull ?? [];
-    final settings =
-        ref.watch(bodySettingsProvider).valueOrNull ?? const <String, String>{};
-    final weightUnit = (settings['body_weight_unit'] == 'lbs') ? 'lbs' : 'kg';
-    final latestWeightKg = weightLogs.isNotEmpty
-        ? weightLogs.first.weightKg
-        : null;
-    final weightText = latestWeightKg == null
-        ? '-- $weightUnit'
-        : '${(weightUnit == 'lbs' ? latestWeightKg * 2.20462262 : latestWeightKg).toStringAsFixed(1)} $weightUnit';
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _QuickActionSummaryCard(
-              icon: Icons.restaurant_rounded,
-              accent: AppColors.primaryOrange,
-              title: 'Nutrition',
-              value: '${NumberFormat('#,###').format(calConsumed)} kcal',
-              subtitle: '/ ${NumberFormat('#,###').format(calTarget)} kcal',
-              actionLabel: '+ Log intake',
-              onTap: () => _showNutritionSheet(context, summary),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _QuickActionSummaryCard(
-              icon: Icons.water_drop_rounded,
-              accent: AppColors.water,
-              title: 'Water',
-              value: '${NumberFormat('#,###').format(waterMl)} ml',
-              subtitle: '/ ${NumberFormat('#,###').format(waterTarget)} ml',
-              actionLabel: '+ Add water',
-              onTap: () => _showWaterSheet(context, summary),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: _QuickActionSummaryCard(
-              icon: Icons.accessibility_new_rounded,
-              accent: AppColors.secondaryOrange,
-              title: 'Body',
-              value: weightText,
-              subtitle: 'Latest weight',
-              actionLabel: '+ Log weight',
-              onTap: () => showLogBodyWeightSheet(
-                context: context,
-                ref: ref,
-                weightLogs: weightLogs,
-                preferredWeightUnit: weightUnit,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _showNutritionSheet(
-    BuildContext context,
-    DailyNutritionSummary? summary,
-  ) async {
-    final todayYmd = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final proCtrl = TextEditingController(
-      text: (summary?.totalProtein ?? 0) > 0
-          ? summary!.totalProtein.toStringAsFixed(0)
-          : '',
-    );
-    final carbCtrl = TextEditingController(
-      text: (summary?.totalCarbs ?? 0) > 0
-          ? summary!.totalCarbs.toStringAsFixed(0)
-          : '',
-    );
-    final fatCtrl = TextEditingController(
-      text: (summary?.totalFats ?? 0) > 0
-          ? summary!.totalFats.toStringAsFixed(0)
-          : '',
-    );
-    final targetKcal = (summary?.goal.caloriesTarget ?? 2400).round();
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.62,
-        minChildSize: 0.4,
-        maxChildSize: 0.92,
-        expand: false,
-        builder: (ctx, scrollController) => StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final p = double.tryParse(proCtrl.text.trim()) ?? 0;
-            final c = double.tryParse(carbCtrl.text.trim()) ?? 0;
-            final f = double.tryParse(fatCtrl.text.trim()) ?? 0;
-            final totalKcal = ((p * 4) + (c * 4) + (f * 9)).round();
-
-            return Container(
-              decoration: const BoxDecoration(
-                color: AppColors.cardBackground,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-              ),
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                MediaQuery.of(ctx).viewInsets.bottom + 16,
-              ),
-              child: ListView(
-                controller: scrollController,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Log Nutrition',
-                    style: TextStyle(
-                      color: AppColors.primaryText,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Update your total daily intake',
-                        style: TextStyle(
-                          color: AppColors.secondaryText,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                      Text(
-                        '${NumberFormat('#,###').format(totalKcal)} kcal',
-                        style: const TextStyle(
-                          color: AppColors.primaryOrange,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    'Daily target: ${NumberFormat('#,###').format(targetKcal)} kcal',
-                    style: const TextStyle(
-                      color: AppColors.mutedText,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: proCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => setModalState(() {}),
-                    decoration: InputDecoration(
-                      labelText:
-                          'Protein (g) · Target ${(summary?.goal.proteinTarget ?? 125).round()} g',
-                      hintText: '0',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: carbCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => setModalState(() {}),
-                    decoration: InputDecoration(
-                      labelText:
-                          'Carbs (g) · Target ${(summary?.goal.carbsTarget ?? 318).round()} g',
-                      hintText: '0',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: fatCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => setModalState(() {}),
-                    decoration: InputDecoration(
-                      labelText:
-                          'Fats (g) · Target ${(summary?.goal.fatsTarget ?? 70).round()} g',
-                      hintText: '0',
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        final pv = (double.tryParse(proCtrl.text.trim()) ?? 0)
-                            .clamp(0.0, 1000.0);
-                        final cv = (double.tryParse(carbCtrl.text.trim()) ?? 0)
-                            .clamp(0.0, 2000.0);
-                        final fv = (double.tryParse(fatCtrl.text.trim()) ?? 0)
-                            .clamp(0.0, 1000.0);
-                        await ref
-                            .read(nutritionRepositoryProvider)
-                            .saveManualDailyMacros(
-                              date: todayYmd,
-                              protein: pv,
-                              carbs: cv,
-                              fats: fv,
-                            );
-                        ref.read(nutritionDataVersionProvider.notifier).state++;
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      child: const Text('Save Nutrition'),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showWaterSheet(
-    BuildContext context,
-    DailyNutritionSummary? summary,
-  ) async {
-    final todayYmd = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final customCtrl = TextEditingController(text: '250');
-    final currentMl = summary?.totalWaterMl ?? 0;
-    final targetMl = summary?.goal.waterMlTarget ?? 3000;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.48,
-        minChildSize: 0.35,
-        maxChildSize: 0.85,
-        expand: false,
-        builder: (ctx, scrollController) => Container(
-          decoration: const BoxDecoration(
-            color: AppColors.cardBackground,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            12,
-            16,
-            MediaQuery.of(ctx).viewInsets.bottom + 16,
-          ),
-          child: ListView(
-            controller: scrollController,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Add Water',
-                style: TextStyle(
-                  color: AppColors.primaryText,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Today: ${NumberFormat('#,###').format(currentMl)} / ${NumberFormat('#,###').format(targetMl)} ml',
-                style: const TextStyle(
-                  color: AppColors.water,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [250, 500, 1000]
-                    .map(
-                      (ml) => Expanded(
-                        child: Padding(
-                          padding: EdgeInsets.only(right: ml == 1000 ? 0 : 8),
-                          child: OutlinedButton(
-                            onPressed: () async {
-                              await ref
-                                  .read(nutritionRepositoryProvider)
-                                  .addWater(todayYmd, ml);
-                              ref
-                                  .read(nutritionDataVersionProvider.notifier)
-                                  .state++;
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            },
-                            child: Text('+$ml ml'),
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: customCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: 'Custom amount (ml)',
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    final ml = int.tryParse(customCtrl.text.trim()) ?? 0;
-                    if (ml <= 0) return;
-                    await ref
-                        .read(nutritionRepositoryProvider)
-                        .addWater(todayYmd, ml);
-                    ref.read(nutritionDataVersionProvider.notifier).state++;
-                    if (ctx.mounted) Navigator.pop(ctx);
-                  },
-                  child: const Text('Save Water'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -1656,91 +1341,82 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   }
 }
 
-class _QuickActionSummaryCard extends StatelessWidget {
-  const _QuickActionSummaryCard({
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.value,
-    required this.subtitle,
-    required this.actionLabel,
-    required this.onTap,
+class _HeroExerciseSlideshow extends StatefulWidget {
+  const _HeroExerciseSlideshow({
+    required this.exercises,
+    required this.fallbackAsset,
   });
 
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String value;
-  final String subtitle;
-  final String actionLabel;
-  final VoidCallback onTap;
+  final List<WorkoutTemplateExercise> exercises;
+  final String fallbackAsset;
+
+  @override
+  State<_HeroExerciseSlideshow> createState() => _HeroExerciseSlideshowState();
+}
+
+class _HeroExerciseSlideshowState extends State<_HeroExerciseSlideshow> {
+  Timer? _timer;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HeroExerciseSlideshow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.exercises.length != widget.exercises.length) {
+      _index = 0;
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!mounted || widget.exercises.length <= 1) return;
+      setState(() {
+        _index = (_index + 1) % widget.exercises.length;
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.cardBackground,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border, width: 0.8),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 15, color: accent),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.primaryText,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.primaryText,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.mutedText,
-                fontSize: 10.5,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              actionLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: accent,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
+    final rawAsset = widget.exercises.isEmpty
+        ? widget.fallbackAsset
+        : (widget
+                  .exercises[_index % widget.exercises.length]
+                  .exercise
+                  ?.assetPath ??
+              widget.fallbackAsset);
+    final asset = rawAsset.isEmpty ? widget.fallbackAsset : rawAsset;
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 450),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: Image.asset(
+        asset,
+        key: ValueKey<String>(asset),
+        fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, __, ___) => Image.asset(
+          widget.fallbackAsset,
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
         ),
       ),
     );
