@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_motion.dart';
+import '../../core/widgets/exercise_thumbnail.dart';
 import '../../core/widgets/premium_segmented_control.dart';
 import '../../core/widgets/session_status_chip.dart';
 import '../../data/models/enums.dart';
@@ -134,7 +135,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                             ),
                             const SizedBox(height: 2),
                             const Text(
-                              'Your workouts, streaks & past sessions',
+                              'Track your workouts, streaks & past sessions',
                               style: TextStyle(
                                 color: AppColors.secondaryText,
                                 fontSize: 13,
@@ -409,16 +410,19 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              children: [
-                _DotLegend(color: AppColors.push, label: 'Push'),
-                _DotLegend(color: AppColors.pull, label: 'Pull'),
-                _DotLegend(color: AppColors.legs, label: 'Legs'),
-                _DotLegend(color: AppColors.partialAmber, label: 'Partial'),
-                _DotLegend(color: AppColors.restGrey, label: 'Rest'),
-              ],
+            const Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 14,
+                runSpacing: 4,
+                children: [
+                  _DotLegend(color: AppColors.push, label: 'Push'),
+                  _DotLegend(color: AppColors.pull, label: 'Pull'),
+                  _DotLegend(color: AppColors.legs, label: 'Legs'),
+                  _DotLegend(color: AppColors.partialAmber, label: 'Partial'),
+                  _DotLegend(color: AppColors.restGrey, label: 'Rest'),
+                ],
+              ),
             ),
           ],
         ),
@@ -431,26 +435,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     List<WorkoutSession> recentSessions,
     int streakDays,
     int totalWorkouts,
+    int totalSetsCompleted,
   ) {
     return [
-      Row(
-        children: [
-          Expanded(
-            child: _HistoryStatTile(
-              icon: Icons.local_fire_department_rounded,
-              value: '$streakDays Day',
-              label: 'Streak',
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _HistoryStatTile(
-              icon: Icons.bar_chart_rounded,
-              value: '$totalWorkouts',
-              label: 'Workouts',
-            ),
-          ),
-        ],
+      _HistoryUnifiedStatsCard(
+        streakDays: streakDays,
+        totalWorkouts: totalWorkouts,
+        totalSetsCompleted: totalSetsCompleted,
       ),
       const SizedBox(height: 14),
       Text(
@@ -587,6 +578,10 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final recentSessions = genuineSessions.take(5).toList();
     final streakDays = _computeStreakDays(genuineSessions);
     final totalWorkouts = genuineSessions.length;
+    final totalSetsCompleted = genuineSessions.fold<int>(
+      0,
+      (sum, s) => sum + s.totalCompletedSets,
+    );
     final screenHeight = MediaQuery.of(context).size.height;
 
     // On larger screens keep the calendar pinned and scroll records below;
@@ -607,6 +602,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 recentSessions,
                 streakDays,
                 totalWorkouts,
+                totalSetsCompleted,
               ),
             ),
           ),
@@ -629,6 +625,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               recentSessions,
               streakDays,
               totalWorkouts,
+              totalSetsCompleted,
             ),
           ),
         ),
@@ -810,68 +807,113 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   }
 }
 
-class _HistoryStatTile extends StatelessWidget {
-  const _HistoryStatTile({
-    required this.icon,
-    required this.value,
-    required this.label,
+class _HistoryUnifiedStatsCard extends StatelessWidget {
+  const _HistoryUnifiedStatsCard({
+    required this.streakDays,
+    required this.totalWorkouts,
+    required this.totalSetsCompleted,
   });
 
-  final IconData icon;
-  final String value;
-  final String label;
+  final int streakDays;
+  final int totalWorkouts;
+  final int totalSetsCompleted;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       decoration: BoxDecoration(
         color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border, width: 0.8),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: AppColors.primaryOrange.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Expanded(
+              child: _StatCol(
+                icon: Icons.local_fire_department_rounded,
+                iconColor: AppColors.primaryOrange,
+                value: '$streakDays',
+                label: 'Day Streak',
+              ),
             ),
-            child: Icon(icon, size: 18, color: AppColors.primaryOrange),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.primaryText,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ],
+            const VerticalDivider(
+              width: 1,
+              thickness: 0.8,
+              color: AppColors.border,
             ),
-          ),
-        ],
+            Expanded(
+              child: _StatCol(
+                icon: Icons.event_available_rounded,
+                iconColor: AppColors.success,
+                value: '$totalWorkouts',
+                label: 'Workouts',
+              ),
+            ),
+            const VerticalDivider(
+              width: 1,
+              thickness: 0.8,
+              color: AppColors.border,
+            ),
+            Expanded(
+              child: _StatCol(
+                icon: Icons.layers_rounded,
+                iconColor: AppColors.primaryOrange,
+                value: '$totalSetsCompleted',
+                label: 'Sets Completed',
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _StatCol extends StatelessWidget {
+  const _StatCol({
+    required this.icon,
+    required this.iconColor,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 18, color: iconColor),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.primaryText,
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: AppColors.secondaryText,
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -944,16 +986,69 @@ class _WorkoutHistoryCard extends StatelessWidget {
   final bool isExpanded;
   final VoidCallback onToggleExpand;
 
+  String _anatomyForSession(WorkoutSession s) {
+    final weekday = s.template?.weekday;
+    switch (weekday) {
+      case DateTime.monday:
+        return 'assets/muscles/push_chest.png';
+      case DateTime.tuesday:
+        return 'assets/muscles/pull_lats.png';
+      case DateTime.wednesday:
+        return 'assets/muscles/legs_quads.png';
+      case DateTime.thursday:
+        return 'assets/muscles/push_upper_chest.png';
+      case DateTime.friday:
+        return 'assets/muscles/pull_back.png';
+      case DateTime.saturday:
+        return 'assets/muscles/legs_glutes.png';
+      default:
+        final cat = s.template?.category ?? WorkoutCategory.rest;
+        switch (cat) {
+          case WorkoutCategory.push:
+            return 'assets/muscles/push_chest.png';
+          case WorkoutCategory.pull:
+            return 'assets/muscles/pull_lats.png';
+          case WorkoutCategory.legs:
+            return 'assets/muscles/legs_quads.png';
+          case WorkoutCategory.rest:
+            return 'assets/muscles/rest_recovery.png';
+        }
+    }
+  }
+
+  void _showNotesDialog(BuildContext context) {
+    final notes = session.notes?.trim() ?? '';
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.cardBackground,
+        title: Text('${session.template?.name ?? 'Workout'} Notes'),
+        content: Text(
+          notes.isEmpty ? 'No notes recorded for this session.' : notes,
+          style: const TextStyle(color: AppColors.secondaryText, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final category = session.template?.category ?? WorkoutCategory.rest;
-    final catColor = AppColors.forCategory(category);
-
     return Container(
       decoration: BoxDecoration(
         color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border, width: 0.8),
+        border: Border.all(
+          color: isExpanded
+              ? AppColors.primaryOrange.withValues(alpha: 0.65)
+              : AppColors.border,
+          width: isExpanded ? 1.1 : 0.8,
+        ),
       ),
       child: Column(
         children: [
@@ -964,17 +1059,16 @@ class _WorkoutHistoryCard extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: catColor.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      Icons.fitness_center,
-                      color: catColor,
-                      size: 18,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 56,
+                      height: 40,
+                      color: AppColors.background,
+                      child: Image.asset(
+                        _anatomyForSession(session),
+                        fit: BoxFit.contain,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -993,21 +1087,14 @@ class _WorkoutHistoryCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           () {
-                            final parsed = DateTime.tryParse(
-                              session.workoutDate,
-                            );
-                            final dateStr = parsed != null
-                                ? DateFormat('EEE, MMM d, yyyy').format(parsed)
-                                : session.workoutDate;
                             final volStr = NumberFormat(
                               '#,###',
                             ).format(session.totalVolume.round());
-                            return '$dateStr\n${session.totalCompletedSets}/${session.totalPrescribedSets} sets · $volStr kg';
+                            return '${session.totalCompletedSets}/${session.totalPrescribedSets} sets · $volStr kg';
                           }(),
                           style: const TextStyle(
                             color: AppColors.secondaryText,
                             fontSize: 12,
-                            height: 1.35,
                           ),
                         ),
                       ],
@@ -1040,32 +1127,48 @@ class _WorkoutHistoryCard extends StatelessWidget {
             curve: AppMotion.easeOut,
             child: isExpanded
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Divider(height: 1, color: AppColors.border),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         ...session.exercises.map(
                           (se) => Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
+                            padding: const EdgeInsets.only(bottom: 7),
                             child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
+                                ExerciseThumbnail(
+                                  assetPath: se.exercise?.assetPath ?? '',
+                                  customPath: se.exercise?.customImagePath,
+                                  size: 32,
+                                  borderRadius: 7,
+                                ),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     se.exercise?.name ?? '',
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: AppColors.secondaryText,
-                                      fontSize: 12,
+                                      color: AppColors.primaryText,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ),
+                                const SizedBox(width: 6),
+                                if (se.isExerciseCompleted) ...[
+                                  const Icon(
+                                    Icons.check_rounded,
+                                    size: 14,
+                                    color: AppColors.success,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
                                 Text(
                                   '${se.completedSetsCount}/${se.prescribedSets} sets',
                                   style: const TextStyle(
-                                    color: AppColors.primaryText,
+                                    color: AppColors.secondaryText,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -1074,25 +1177,82 @@ class _WorkoutHistoryCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => SessionDetailScreen(
-                                    sessionId: session.id!,
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SizedBox(
+                                height: 40,
+                                child: OutlinedButton.icon(
+                                  onPressed: () => _showNotesDialog(context),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.primaryText,
+                                    side: const BorderSide(
+                                      color: AppColors.border,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.description_outlined,
+                                    size: 15,
+                                  ),
+                                  label: const Text(
+                                    'View Notes',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              );
-                            },
-                            icon: const Icon(Icons.open_in_new, size: 14),
-                            label: const Text(
-                              'View / Edit Session',
-                              style: TextStyle(fontSize: 12),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SizedBox(
+                                height: 40,
+                                child: ElevatedButton.icon(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => SessionDetailScreen(
+                                          sessionId: session.id!,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primaryOrange,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.edit_note_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'View / Edit Session',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
