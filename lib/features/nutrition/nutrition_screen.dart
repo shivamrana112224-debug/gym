@@ -651,15 +651,29 @@ class _NutritionScreenState extends ConsumerState<NutritionScreen> {
           children: [
             // Fixed Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
               child: Column(
                 children: [
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          'Nutrition',
-                          style: Theme.of(context).textTheme.headlineMedium,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Nutrition',
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'Track your daily intake & stay on target.',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.secondaryText,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       InkWell(

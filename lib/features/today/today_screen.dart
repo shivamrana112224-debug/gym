@@ -183,7 +183,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
             return Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                   child: _buildHeader(
                     context,
                     now,
