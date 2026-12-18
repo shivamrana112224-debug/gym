@@ -230,6 +230,7 @@ class WorkoutRepository {
           'weight': set.weight,
           'reps': set.reps,
           'is_completed': set.isCompleted ? 1 : 0,
+          'had_support': set.hadSupport ? 1 : 0,
           'updated_at': now,
         },
         where: 'id = ?',
